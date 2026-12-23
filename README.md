@@ -2,7 +2,7 @@
 
 **A stateful code health and structure toolkit for engineers and AI coding agents.**
 
-Clarity helps teams define and enforce component boundaries, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill backed by a zero-dependency Node.js CLI, multi-harness lifecycle hooks, and an interactive local architecture viewer.
+Clarity helps teams define and enforce component boundaries, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill with a local CLI, multi-harness lifecycle hooks, and an interactive architecture viewer.
 
 ## Install
 
@@ -22,7 +22,7 @@ git clone https://github.com/ctxswitch/clarity.git .agents/skills/clarity
 git clone https://github.com/ctxswitch/clarity.git ~/.agents/skills/clarity
 ```
 
-**Requirements:** Node.js 18+ (zero external npm dependencies).
+**Requirements:** Node.js 18+
 
 ## What Clarity Does
 
@@ -124,7 +124,7 @@ Evaluations (`review` and `critique`) run in an isolated read-only subagent, sco
 
 ## CLI & Language Support
 
-The bundled CLI (`scripts/clarity`) runs locally with zero dependencies and parses **Rust**, **TypeScript/JavaScript** (including `tsconfig.json` path aliases), **Go**, and **Python**:
+The bundled CLI (`scripts/clarity`) runs locally and parses **Rust**, **TypeScript/JavaScript** (including `tsconfig.json` path aliases), **Go**, and **Python**:
 
 ```bash
 ./scripts/clarity context                         # Session and open-ledger summary
