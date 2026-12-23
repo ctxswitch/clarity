@@ -1,0 +1,243 @@
+/**
+ * Deterministic repository discovery for `clarity init`.
+ * Enumerates every package, source module, doc header, TS alias, and verify script
+ * so init never misses smaller packages or wastes turns reading dozens of files.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { analyzeFile, parseTsconfigAliases } from "./analyzers.mjs";
+import { walkRepoFiles } from "./checker.mjs";
+import { normalizeRelPath } from "./config.mjs";
+
+const ROOT_DOCS = ["AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md", "README.md", "Makefile"];
+const SKIP_DIRS = new Set([
+  ".git",
+  ".clarity",
+  ".tools",
+  ".next",
+  ".nuxt",
+  ".turbo",
+  ".cache",
+  "target",
+  "node_modules",
+  "vendor",
+  "Pods",
+  "coverage",
+  "__pycache__",
+  ".venv",
+  "dist",
+  "build",
+  "generated",
+]);
+
+function readDocHeader(absFile) {
+  if (!fs.existsSync(absFile) || !fs.statSync(absFile).isFile()) return "";
+  const lines = fs.readFileSync(absFile, "utf8").split(/\r?\n/).slice(0, 25);
+  const collected = [];
+  let inBlock = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      if (collected.length > 0) break;
+      continue;
+    }
+    if (line.startsWith("//!") || line.startsWith("///")) {
+      collected.push(line.replace(/^\/\/[!\/]\s?/, ""));
+    } else if (line.startsWith("//") && collected.length < 3) {
+      collected.push(line.replace(/^\/\/\s?/, ""));
+    } else if (line.startsWith("/**") || line.startsWith("/*")) {
+      inBlock = !line.includes("*/");
+      const cleaned = line.replace(/^\/\*+\s?/, "").replace(/\*\/\s*$/, "").trim();
+      if (cleaned) collected.push(cleaned);
+    } else if (inBlock) {
+      if (line.includes("*/")) inBlock = false;
+      const cleaned = line.replace(/^\*\s?/, "").replace(/\*\/\s*$/, "").trim();
+      if (cleaned) collected.push(cleaned);
+    } else if (line.startsWith('"""') || line.startsWith("'''")) {
+      const cleaned = line.replace(/^("""|''')/, "").replace(/("""|''')$/, "").trim();
+      if (cleaned) collected.push(cleaned);
+    } else if (line.startsWith("#") && !line.startsWith("#!")) {
+      collected.push(line.replace(/^#\s?/, ""));
+    } else {
+      break;
+    }
+    if (collected.length >= 3) break;
+  }
+  return collected.join(" ").slice(0, 220);
+}
+
+function findManifests(repoRoot) {
+  const packages = [];
+  const tsconfigAliases = [];
+  const verifyCommands = new Set();
+
+  function walk(absDir, depth) {
+    if (depth > 4) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    const relDir = normalizeRelPath(path.relative(repoRoot, absDir));
+
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
+        walk(path.join(absDir, entry.name), depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const absFile = path.join(absDir, entry.name);
+      const relFile = relDir ? `${relDir}/${entry.name}` : entry.name;
+
+      if (entry.name === "Cargo.toml") {
+        const text = fs.readFileSync(absFile, "utf8");
+        const isWorkspace = /^\s*\[workspace\]/m.test(text);
+        const nameMatch = text.match(/^\s*\[package\][\s\S]*?^\s*name\s*=\s*"([^"]+)"/m);
+        packages.push({
+          kind: "cargo",
+          path: relDir || ".",
+          manifest: relFile,
+          name: nameMatch ? nameMatch[1] : path.basename(absDir),
+          is_workspace: isWorkspace,
+        });
+        if (isWorkspace && relDir === "") {
+          verifyCommands.add("cargo fmt --all -- --check");
+          verifyCommands.add("cargo clippy --workspace --all-targets");
+          verifyCommands.add("cargo test --workspace");
+        }
+      } else if (entry.name === "package.json") {
+        try {
+          const pkg = JSON.parse(fs.readFileSync(absFile, "utf8"));
+          const scripts = pkg.scripts && typeof pkg.scripts === "object" ? Object.keys(pkg.scripts) : [];
+          packages.push({
+            kind: "node",
+            path: relDir || ".",
+            manifest: relFile,
+            name: String(pkg.name || path.basename(absDir)),
+            scripts,
+          });
+          const runner = fs.existsSync(path.join(absDir, "bun.lock")) || fs.existsSync(path.join(absDir, "bun.lockb"))
+            ? "bun"
+            : fs.existsSync(path.join(absDir, "pnpm-lock.yaml"))
+              ? "pnpm"
+              : "npm";
+          const prefix = relDir ? `cd ${relDir} && ${runner} run` : `${runner} run`;
+          for (const s of ["typecheck", "lint", "test"]) {
+            if (scripts.includes(s)) verifyCommands.add(`${prefix} ${s}`);
+          }
+        } catch {
+          // Ignore malformed package.json
+        }
+      } else if (entry.name === "Makefile" && relDir === "") {
+        const text = fs.readFileSync(absFile, "utf8");
+        for (const m of text.matchAll(/^([A-Za-z0-9_-]+-check)\s*:/gm)) {
+          verifyCommands.add(`make ${m[1]}`);
+        }
+      } else if (entry.name === "go.mod") {
+        const text = fs.readFileSync(absFile, "utf8");
+        const modMatch = text.match(/^\s*module\s+(\S+)/m);
+        packages.push({
+          kind: "go",
+          path: relDir || ".",
+          manifest: relFile,
+          name: modMatch ? modMatch[1] : path.basename(absDir),
+        });
+        if (relDir === "") verifyCommands.add("go test ./...");
+      } else if (entry.name === "pyproject.toml") {
+        packages.push({ kind: "python", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
+        if (relDir === "") verifyCommands.add("pytest");
+      } else if (entry.name === "tsconfig.json") {
+        for (const a of parseTsconfigAliases(absFile, relFile, relDir)) {
+          tsconfigAliases.push({ manifest: a.manifest, prefix: a.prefix, target: a.target });
+        }
+      }
+    }
+  }
+
+  walk(repoRoot, 0);
+  return { packages, tsconfigAliases, verifyCommands: [...verifyCommands] };
+}
+
+function moduleBucketFor(relPath) {
+  const parts = relPath.split("/");
+  // Group crates/<crate>/src/<mod>/... -> crates/<crate>/src/<mod>
+  const srcIdx = parts.indexOf("src");
+  if (srcIdx !== -1 && srcIdx + 1 < parts.length) {
+    if (srcIdx + 2 < parts.length) {
+      return parts.slice(0, srcIdx + 2).join("/");
+    }
+    return parts.slice(0, srcIdx + 1).join("/");
+  }
+  if (parts.length >= 2) return parts.slice(0, 2).join("/");
+  return parts[0];
+}
+
+export function runDiscover(cfg) {
+  const rootDocs = ROOT_DOCS.filter((d) => fs.existsSync(path.join(cfg.repoRoot, d)));
+  const { packages, tsconfigAliases, verifyCommands } = findManifests(cfg.repoRoot);
+  const allFiles = walkRepoFiles(cfg);
+
+  const buckets = new Map();
+  const entrypoints = [];
+
+  for (const rel of allFiles) {
+    const analysis = analyzeFile(cfg.repoRoot, rel);
+    if (!analysis || analysis.isTestFile || analysis.language === "cargo") continue;
+
+    const base = path.posix.basename(rel);
+    if (
+      base === "main.rs" ||
+      base === "main.go" ||
+      base === "main.tsx" ||
+      rel.includes("/src/bin/") ||
+      rel.startsWith("cmd/")
+    ) {
+      entrypoints.push({ file: rel, non_test_loc: analysis.nonTestLoc });
+    }
+
+    const bucketKey = moduleBucketFor(rel);
+    let bucket = buckets.get(bucketKey);
+    if (!bucket) {
+      bucket = { path: bucketKey, files: 0, non_test_loc: 0, languages: new Set(), doc_header: "" };
+      buckets.set(bucketKey, bucket);
+    }
+    bucket.files += 1;
+    bucket.non_test_loc += analysis.nonTestLoc;
+    bucket.languages.add(analysis.language);
+
+    if (
+      !bucket.doc_header &&
+      (base === "mod.rs" || base === "lib.rs" || base === "index.ts" || base === "index.tsx" || base === "__init__.py")
+    ) {
+      const dirOfFile = path.posix.dirname(rel);
+      if (dirOfFile === bucketKey) {
+        bucket.doc_header = readDocHeader(path.join(cfg.repoRoot, rel));
+      }
+    }
+  }
+
+  const modules = [...buckets.values()]
+    .map((b) => ({
+      path: b.path,
+      files: b.files,
+      non_test_loc: b.non_test_loc,
+      languages: [...b.languages].sort(),
+      doc_header: b.doc_header,
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+
+  return {
+    repo_root: cfg.repoRoot,
+    files_scanned: allFiles.length,
+    docs: rootDocs,
+    packages,
+    tsconfig_aliases: tsconfigAliases,
+    entrypoints: entrypoints.sort((a, b) => a.file.localeCompare(b.file)),
+    suggested_verify_commands: verifyCommands,
+    modules,
+  };
+}

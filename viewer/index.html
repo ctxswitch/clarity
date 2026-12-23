@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Clarity Map</title>
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span>Clarity</div>
+    <button class="btn" id="btn-back" title="Go back">←</button>
+    <nav class="breadcrumbs" id="breadcrumbs"></nav>
+    <div class="toolbar">
+      <button class="btn" id="btn-search">Search <span class="kbd">/</span></button>
+      <button class="btn danger" data-overlay="violations">Violations <span class="pill-count" id="count-violations">0</span></button>
+      <button class="btn warn" data-overlay="cycles">Cycles <span class="pill-count" id="count-cycles">0</span></button>
+      <button class="btn warn" data-overlay="frag">Frag <span class="pill-count" id="count-frag">0</span></button>
+      <button class="btn" data-overlay="ledger">Ledger <span class="pill-count" id="count-ledger">0</span></button>
+      <button class="btn" id="btn-dir">Layout: LR</button>
+      <button class="btn" id="btn-refresh" style="display:none" title="Re-scan repository live">Refresh</button>
+      <button class="btn" id="btn-load" title="Load a .clarity/graph.js or JSON snapshot">Load…</button>
+      <button class="btn" id="btn-theme">Theme</button>
+      <button class="btn" id="btn-inspector">Inspector</button>
+    </div>
+  </header>
+  <div class="main" id="main-grid">
+    <div class="canvas-wrap">
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:var(--in-color)"></span>Incoming / Callers</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--out-color)"></span>Outgoing / Callees</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--danger)"></span>P0 Forbidden</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>Cycle / Frag</span>
+        <span class="legend-item">Double-click node to drill in</span>
+      </div>
+      <div class="depth-bar" id="depth-bar">
+        <span>Hops:</span>
+        <button class="btn" data-depth="1">1</button>
+        <button class="btn active" data-depth="2">2</button>
+        <button class="btn" data-depth="3">3</button>
+      </div>
+      <svg id="graph-svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge)" />
+          </marker>
+          <marker id="arrow-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--danger)" />
+          </marker>
+          <marker id="arrow-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--warn)" />
+          </marker>
+        </defs>
+        <g id="viewport">
+          <g id="edges-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
+      <div class="floating-controls">
+        <button class="btn" id="btn-fit">Fit (f)</button>
+        <button class="btn" id="btn-zoom-in">+</button>
+        <button class="btn" id="btn-zoom-out">−</button>
+      </div>
+      <div class="loader-overlay" id="loader-overlay">
+        <div class="loader-card" id="dropzone">
+          <h3 style="margin:0 0 6px">Load Clarity Graph Data</h3>
+          <p class="insp-text" id="loader-msg">Drop a <code>.clarity/graph.js</code> (or <code>.json</code>) snapshot here, or select it below.</p>
+          <div class="code-sig" id="loader-hint" style="display:none;margin-top:8px"></div>
+          <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
+            <button class="btn primary" id="btn-pick-file">Choose graph.js…</button>
+            <input type="file" id="file-picker" accept=".js,.json" style="display:none" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+</div>
+<div class="modal-backdrop" id="search-modal">
+  <div class="modal">
+    <input class="search-input" id="search-input" type="text" placeholder="Jump to component, file, or function…" autocomplete="off" />
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+<script src="./layout.js"></script>
+<script src="./inspector.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

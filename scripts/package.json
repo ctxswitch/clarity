@@ -1,0 +1,5 @@
+{
+  "name": "clarity-cli",
+  "private": true,
+  "type": "module"
+}

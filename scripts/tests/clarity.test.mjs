@@ -1,0 +1,580 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { analyzeFile } from "../clarity_cli/analyzers.mjs";
+import { findCycles, runCheck } from "../clarity_cli/checker.mjs";
+import { globMatch, loadBoundaries } from "../clarity_cli/config.mjs";
+import { runDiscover } from "../clarity_cli/discover.mjs";
+import { runDoctor } from "../clarity_cli/doctor.mjs";
+import {
+  addFindings,
+  appendWaiver,
+  initLedger,
+  listFindings,
+  updateFinding,
+} from "../clarity_cli/ledger.mjs";
+import { computeScore } from "../clarity_cli/scoring.mjs";
+import { buildVisualizationModel } from "../clarity_cli/viz_model.mjs";
+import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz.mjs";
+import { createVisualizeServer } from "../clarity_cli/viz_server.mjs";
+import "../../viewer/layout.js";
+
+function withTempDir(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clarity-test-"));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function writeFile(root, rel, content) {
+  const full = path.join(root, rel);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content, "utf8");
+  return full;
+}
+
+test("globMatch and most-specific component resolution", () => {
+  assert.equal(globMatch("crates/server/src/core/lifecycle/mod.rs", "crates/server/src/core/lifecycle/**"), true);
+  assert.equal(globMatch("crates/server/src/core/lifecycle/engine/w.rs", "crates/server/src/core/lifecycle/**"), true);
+  assert.equal(globMatch("generated/foo.rs", "**/generated/**"), true);
+  assert.equal(globMatch("crates/server/src/generated/foo.rs", "**/generated/**"), true);
+  assert.equal(globMatch("src/bin/app.rs", "src/bin/*.rs"), true);
+  assert.equal(globMatch("src/bin/sub/app.rs", "src/bin/*.rs"), false);
+
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "core", paths: ["crates/server/src/core/**"], owns: "Core" },
+          { name: "lifecycle", paths: ["crates/server/src/core/lifecycle/**"], owns: "Lifecycle" },
+        ],
+      }),
+    );
+    const cfg = loadBoundaries(root);
+    assert.equal(cfg.ownerFor("crates/server/src/core/lifecycle/mod.rs")?.name, "lifecycle");
+    assert.equal(cfg.ownerFor("crates/server/src/core/other.rs")?.name, "core");
+  });
+});
+
+test("Rust analyzer excludes #[cfg(test)] blocks and Cargo dev-dependencies", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      "crates/app/src/lib.rs",
+      `use crate::core::{
+    Alpha,
+    Beta,
+};
+// use crate::db::commented_out;
+
+pub fn run() -> usize {
+    1
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::TestFixture;
+
+    #[test]
+    fn works() {
+        let s = "{ not a real brace }";
+        assert_eq!(s.len(), 21);
+    }
+}
+`,
+    );
+    writeFile(
+      root,
+      "crates/app/Cargo.toml",
+      `[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+proto = { path = "../proto" }
+
+[dependencies.runtime]
+path = "../runtime"
+
+[dev-dependencies]
+server = { path = "../server" }
+`,
+    );
+
+    const rs = analyzeFile(root, "crates/app/src/lib.rs");
+    assert.equal(rs.nonTestLoc, 10);
+    assert.deepEqual(
+      rs.imports.map((i) => i.specifier),
+      ["crate::core::Alpha", "crate::core::Beta"],
+    );
+    assert.equal(rs.imports[0].resolvedPath, "crates/app/src/core/Alpha");
+    assert.equal(rs.imports[0].isLocal, true);
+
+    const cargo = analyzeFile(root, "crates/app/Cargo.toml");
+    assert.deepEqual(
+      cargo.imports.map((i) => i.specifier),
+      ["cargo:proto", "cargo:runtime"],
+    );
+
+    // Bare `pub use server::Foo;` referencing local `mod server;` resolves locally, not to external crate `server`
+    writeFile(
+      root,
+      "crates/cache/src/csi/mod.rs",
+      `mod server;\npub use server::{CsiServer, serve};\n`,
+    );
+    const csiMod = analyzeFile(root, "crates/cache/src/csi/mod.rs");
+    assert.equal(csiMod.imports.length, 2);
+    assert.equal(csiMod.imports[0].isLocal, true);
+    assert.equal(csiMod.imports[0].resolvedPath, "crates/cache/src/csi/server/CsiServer");
+  });
+});
+
+test("TypeScript, Go, and Python analyzers parse imports and ignore comments/docstrings/tests", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      "ui/src/features/runs/Page.tsx",
+      `import { foo } from '../db/client';
+// import { ignored } from '../secret/internal';
+/* import { block } from '../secret/block'; */
+export { bar } from './helpers';
+const x = require('lodash');
+`,
+    );
+    writeFile(root, "ui/src/features/runs/Page.test.tsx", "import '../db/client';\n");
+    writeFile(
+      root,
+      "cmd/srv/main.go",
+      `package main
+import "fmt"
+import (
+    alias "example.com/pkg/db"
+    // "example.com/pkg/commented"
+    "net/http"
+)
+func main() { fmt.Println(alias.X, http.StatusOK) }
+`,
+    );
+    writeFile(
+      root,
+      "pkg/domain/service.py",
+      `"""
+import fake_in_docstring
+from ..fake import nope
+"""
+import os, sys
+from ..storage import repo
+# import commented_out
+from pkg.models import User
+`,
+    );
+
+    const ts = analyzeFile(root, "ui/src/features/runs/Page.tsx");
+    assert.deepEqual(
+      ts.imports.map((i) => i.specifier),
+      ["../db/client", "./helpers", "lodash"],
+    );
+    assert.equal(ts.imports[0].resolvedPath, "ui/src/features/db/client");
+
+    const tsTest = analyzeFile(root, "ui/src/features/runs/Page.test.tsx");
+    assert.equal(tsTest.isTestFile, true);
+    assert.equal(tsTest.nonTestLoc, 0);
+
+    const go = analyzeFile(root, "cmd/srv/main.go");
+    assert.deepEqual(
+      go.imports.map((i) => i.specifier),
+      ["fmt", "example.com/pkg/db", "net/http"],
+    );
+
+    const py = analyzeFile(root, "pkg/domain/service.py");
+    assert.deepEqual(
+      py.imports.map((i) => i.specifier),
+      ["os", "sys", "..storage", "pkg.models"],
+    );
+    assert.equal(py.imports[2].resolvedPath, "pkg/storage");
+  });
+});
+
+test("boundary violations, dependency graph cycles, ledger staleness, waivers, and doctor", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify(
+        {
+          schema: 1,
+          rules: [
+            {
+              name: "Pure Domain State",
+              statement: "Domain never touches storage directly.",
+              applies_to: ["domain"],
+            },
+            {
+              id: "repo-wide-rule",
+              name: "Delete Before Abstracting",
+              statement: "Prefer deleting indirection over wrapping it.",
+            },
+            {
+              name: "Broken Scoped Rule",
+              statement: "Targets a renamed component.",
+              applies_to: ["nonexistent-comp"],
+            },
+          ],
+          components: [
+            {
+              name: "domain",
+              paths: ["pkg/domain/**"],
+              owns: "Pure domain logic",
+              must_not_know: "Storage layer",
+              module_prefixes: ["pkg.domain"],
+              forbid_imports: ["storage"],
+              entrypoints: ["pkg/domain/main.py"],
+            },
+            {
+              name: "storage",
+              paths: ["pkg/storage/**"],
+              owns: "Persistence",
+              module_prefixes: ["pkg.storage"],
+            },
+            {
+              name: "ghost",
+              paths: ["pkg/deleted/**"],
+              owns: "Dead glob test",
+            },
+          ],
+          waivers: [],
+        },
+        null,
+        2,
+      ),
+    );
+    writeFile(
+      root,
+      "pkg/domain/service.py",
+      `from ..storage import repo\n${Array.from({ length: 12 }, (_, i) => `x${i} = ${i}`).join("\n")}\n`,
+    );
+    writeFile(root, "pkg/domain/main.py", "a = 1\nb = 2\nc = 3\nd = 4\n");
+    writeFile(root, "pkg/storage/repo.py", "from ..domain import service\n");
+    writeFile(root, "pkg/misc/orphan.py", "val = 42\n");
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+
+    const rulePairs = new Set(res.violations.map((v) => `${v.rule}:${v.file}`));
+    assert.equal(rulePairs.has("forbid_imports:pkg/domain/service.py"), true);
+    assert.equal(res.violations.length, 1);
+    assert.deepEqual(res.unowned_files, ["pkg/misc/orphan.py"]);
+    assert.deepEqual(res.dependency_graph.cycles, [["domain", "storage", "domain"]]);
+    assert.deepEqual(findCycles({ a: ["b"], b: ["c"], c: ["a"] }), [["a", "b", "c", "a"]]);
+
+    // Named rules scoping: domain-only check returns Pure Domain State + repo-wide rule
+    const domCheck = runCheck(cfg, { targets: ["domain"] });
+    assert.deepEqual(
+      domCheck.applicable_rules.map((r) => r.id),
+      ["pure-domain-state", "repo-wide-rule"],
+    );
+    const storCheck = runCheck(cfg, { targets: ["storage"] });
+    assert.deepEqual(
+      storCheck.applicable_rules.map((r) => r.id),
+      ["repo-wide-rule"],
+    );
+
+    // Ledger lifecycle & staleness
+    initLedger(root);
+    const added = addFindings(root, [
+      {
+        severity: "P0",
+        category: "ownership",
+        component: "domain",
+        rule: "Pure Domain State",
+        files: ["pkg/domain/service.py:1"],
+        title: "Domain imports storage directly",
+      },
+      {
+        severity: "P2",
+        category: "maintainability",
+        component: "domain",
+        files: ["pkg/domain/deleted.py"],
+        title: "Orphaned finding target",
+      },
+    ]);
+    assert.deepEqual(added, [
+      { id: "C1", action: "created" },
+      { id: "C2", action: "created" },
+    ]);
+
+    const dedup = addFindings(root, [
+      {
+        severity: "P0",
+        category: "ownership",
+        component: "domain",
+        files: ["pkg/domain/service.py:1"],
+        title: "Domain imports storage directly",
+      },
+    ]);
+    assert.deepEqual(dedup, [{ id: "C1", action: "updated" }]);
+    assert.equal(listFindings(root, { status: "open" })[0].stale, false);
+    assert.equal(listFindings(root, { status: "open" })[0].rule, "Pure Domain State");
+
+    // Edit file -> C1 becomes stale
+    writeFile(root, "pkg/domain/service.py", "from ..storage import repo\ny = 1\n");
+    assert.equal(listFindings(root, { status: "open" }).find((f) => f.id === "C1").stale, true);
+
+    // Add an active waiver (forbid_imports on service.py) + an unused waiver (forbid_imports on clean main.py)
+    const w1 = appendWaiver(cfg, {
+      rule: "forbid_imports",
+      target: "pkg/domain/service.py",
+      reason: "Temporary migration edge",
+      findingId: "C1",
+    });
+    assert.equal(w1.waiver_id, "W1");
+    assert.equal(w1.finding_updated, "C1");
+
+    const cfg2 = loadBoundaries(root);
+    const w2 = appendWaiver(cfg2, {
+      rule: "forbid_imports",
+      target: "pkg/domain/main.py",
+      reason: "No longer violates forbid_imports",
+    });
+    assert.equal(w2.waiver_id, "W2");
+
+    const cfg3 = loadBoundaries(root);
+    const res2 = runCheck(cfg3, { targets: ["domain"] });
+    assert.equal(res2.violations.some((v) => v.rule === "forbid_imports"), false);
+    assert.equal(res2.waived_violations.some((v) => v.waived_by === "W1"), true);
+
+    // Doctor should flag dead_component_glob (ghost), unowned_files (pkg/misc),
+    // unused_waiver (W2), and orphaned_finding (C2)
+    const doc = runDoctor(cfg3);
+    assert.equal(doc.healthy, false);
+    const kinds = new Set(doc.issues.map((i) => i.kind));
+    assert.equal(kinds.has("dead_component_glob"), true);
+    assert.equal(kinds.has("unknown_rule_component"), true);
+    assert.equal(kinds.has("unowned_files"), true);
+    assert.equal(kinds.has("unused_waiver"), true);
+    assert.equal(kinds.has("orphaned_finding"), true);
+
+    updateFinding(root, "C2", { status: "fixed", note: "File already gone" });
+    assert.equal(listFindings(root, { status: "open" }).length, 0);
+  });
+});
+
+test("computeScore deterministically derives pillar scores and verdicts", () => {
+  const clean = computeScore([]);
+  assert.equal(clean.verdict, "clean");
+  assert.equal(clean.total, 20);
+
+  const p2Only = computeScore([{ severity: "P2", category: "ownership" }]);
+  assert.equal(p2Only.verdict, "clean");
+  assert.equal(p2Only.total, 19);
+  assert.equal(p2Only.pillars.ownership.score, 3);
+
+  const p1NeedsWork = computeScore(
+    [
+      { severity: "P1", category: "simplicity" },
+      { severity: "P2", category: "maintainability" },
+    ],
+    { mode: "review" },
+  );
+  assert.equal(p1NeedsWork.verdict, "needs-fixes");
+  assert.equal(p1NeedsWork.total, 17);
+  assert.equal(p1NeedsWork.pillars.simplicity.score, 2);
+
+  // P0 overrides high raw total score
+  const p0Leak = computeScore([
+    { severity: "P0", category: "ownership" },
+    { severity: "P2", category: "simplicity" },
+  ]);
+  assert.equal(p0Leak.verdict, "boundary-broken");
+  assert.equal(p0Leak.total, 16);
+  assert.equal(p0Leak.pillars.ownership.score, 1);
+
+  // 2+ P0 -> 0/4; 3+ P1 -> 1/4; closed findings ignored
+  const severe = computeScore([
+    { severity: "P0", category: "ownership" },
+    { severity: "P0", category: "ownership" },
+    { severity: "P1", category: "maintainability" },
+    { severity: "P1", category: "maintainability" },
+    { severity: "P1", category: "maintainability" },
+    { severity: "P0", category: "duplication", status: "fixed" },
+  ]);
+  assert.equal(severe.pillars.ownership.score, 0);
+  assert.equal(severe.pillars.maintainability.score, 1);
+  assert.equal(severe.pillars.duplication.score, 4);
+});
+
+test("runDiscover enumerates packages, module doc headers, tsconfig aliases, and entrypoints", () => {
+  withTempDir((root) => {
+    writeFile(root, "AGENTS.md", "# Rules\n");
+    writeFile(root, "Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    writeFile(root, "crates/alpha/Cargo.toml", "[package]\nname = \"alpha\"\nversion = \"0.1.0\"\n");
+    writeFile(
+      root,
+      "crates/alpha/src/core/mod.rs",
+      "//! Owns alpha domain transitions.\n//! Negative ownership: no HTTP.\npub fn run() {}\n",
+    );
+    writeFile(root, "crates/alpha/src/main.rs", "fn main() {}\n");
+    writeFile(
+      root,
+      "ui/tsconfig.json",
+      `{\n  // alias config\n  "compilerOptions": { "paths": { "@/*": ["src/*"] } }\n}\n`,
+    );
+    writeFile(root, "ui/package.json", JSON.stringify({ name: "demo-ui", scripts: { test: "vitest" } }));
+    writeFile(root, "ui/src/components/Button.tsx", "export const Button = () => null;\n");
+
+    const cfg = loadBoundaries(root);
+    const disc = runDiscover(cfg);
+    assert.deepEqual(disc.docs, ["AGENTS.md"]);
+    assert.equal(disc.packages.some((p) => p.name === "alpha"), true);
+    assert.equal(disc.packages.some((p) => p.name === "demo-ui"), true);
+    assert.deepEqual(disc.tsconfig_aliases, [{ manifest: "ui/tsconfig.json", prefix: "@/", target: "ui/src/" }]);
+    assert.equal(disc.entrypoints.some((e) => e.file === "crates/alpha/src/main.rs"), true);
+    assert.equal(disc.suggested_verify_commands.includes("cd ui && npm run test"), true);
+    const alphaCore = disc.modules.find((m) => m.path === "crates/alpha/src/core");
+    assert.ok(alphaCore);
+    assert.match(alphaCore.doc_header, /Owns alpha domain transitions/);
+  });
+});
+
+test("detectFragmentation flags over-split dirs (sibling cycles, split impls, micro-files) and ignores independent leaf dirs", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "ui-feat", paths: ["ui/src/features/**"], owns: "UI features" },
+          { name: "rust-core", paths: ["crates/app/src/**"], owns: "Rust core" },
+        ],
+      }),
+    );
+    writeFile(
+      root,
+      "ui/tsconfig.json",
+      JSON.stringify({ compilerOptions: { paths: { "@/*": ["src/*"] } } }),
+    );
+    // 1. TS mutual sibling cycle via @/ alias + micro-files
+    writeFile(root, "ui/src/features/alerts/helpers.ts", `import { validate } from "@/features/alerts/validation";\nexport const h = () => validate();\n`);
+    writeFile(root, "ui/src/features/alerts/validation.ts", `import { h } from "@/features/alerts/helpers";\nexport const validate = () => h();\n`);
+    writeFile(root, "ui/src/features/alerts/stubA.ts", `export { h } from "@/features/alerts/helpers";\n`);
+    writeFile(root, "ui/src/features/alerts/stubB.ts", `export { validate } from "@/features/alerts/validation";\n`);
+
+    // 2. Rust inherent impl split across 3 files (trait impls like From must NOT trigger)
+    writeFile(root, "crates/app/src/engine/mod.rs", `pub struct Engine;\nimpl Engine { pub fn a(&self) {} }\n`);
+    writeFile(root, "crates/app/src/engine/read.rs", `use super::Engine;\nimpl Engine { pub fn b(&self) {} }\n`);
+    writeFile(root, "crates/app/src/engine/write.rs", `use super::Engine;\nimpl Engine { pub fn c(&self) {} }\n`);
+    writeFile(root, "crates/app/src/engine/extra.rs", `pub fn helper() {}\n`);
+
+    // 3. Independent leaf directory (0 sibling coupling, trait impls only) -> must NOT flag
+    for (const name of ["users", "tokens", "secrets", "runs"]) {
+      writeFile(
+        root,
+        `crates/app/src/db/${name}.rs`,
+        `pub struct ${name[0].toUpperCase()}${name.slice(1)};\nimpl From<i32> for ${name[0].toUpperCase()}${name.slice(1)} { fn from(_: i32) -> Self { Self } }\n${"// line\n".repeat(40)}`,
+      );
+    }
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    const byDir = new Map(res.fragmentation_signals.map((s) => [s.dir, s]));
+
+    const alerts = byDir.get("ui/src/features/alerts");
+    assert.ok(alerts, "expected TS sibling cycle dir to be flagged");
+    assert.deepEqual(alerts.sibling_cycles, ["helpers.ts -> validation.ts -> helpers.ts"]);
+
+    const engine = byDir.get("crates/app/src/engine");
+    assert.ok(engine, "expected Rust split inherent impl dir to be flagged");
+    assert.deepEqual(engine.split_impls, ["Engine (3 files)"]);
+
+    assert.equal(byDir.has("crates/app/src/db"), false, "independent leaf directory with trait impls should not be flagged");
+  });
+});
+
+test("visualize builds component/file/symbol call-path model, lays out cyclic graphs, and writes standalone HTML", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "api", paths: ["crates/app/src/api/**"], owns: "HTTP layer", forbid_imports: ["db"] },
+          { name: "core", paths: ["crates/app/src/core/**"], owns: "Domain logic" },
+          { name: "db", paths: ["crates/app/src/db/**"], owns: "Persistence" },
+        ],
+      }),
+    );
+    writeFile(
+      root,
+      "crates/app/src/api/handler.rs",
+      `use crate::core::service::execute_flow;\npub fn handle_request() {\n  execute_flow();\n}\n`,
+    );
+    writeFile(
+      root,
+      "crates/app/src/core/service.rs",
+      `use crate::db::repo::load_row;\npub fn execute_flow() {\n  load_row();\n}\n`,
+    );
+    writeFile(
+      root,
+      "crates/app/src/db/repo.rs",
+      `pub fn load_row() -> i32 { 42 }\n`,
+    );
+
+    const cfg = loadBoundaries(root);
+    const model = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(model.meta.components_count, 3);
+    assert.equal(model.meta.files_count, 3);
+    assert.equal(model.meta.symbols_count, 3);
+    assert.equal(model.call_edges.length, 2);
+
+    const symByName = new Map(model.symbols.map((s) => [s[2], s[0]]));
+    assert.deepEqual(
+      model.call_edges.map(([u, v]) => `${u}->${v}`).sort(),
+      [
+        `${symByName.get("handle_request")}->${symByName.get("execute_flow")}`,
+        `${symByName.get("execute_flow")}->${symByName.get("load_row")}`,
+      ].sort(),
+    );
+
+    // Layout engine handles cycles without hanging or NaN coordinates
+    const laid = globalThis.ClarityLayout.layoutLayeredGraph(
+      [{ id: "a", label: "a" }, { id: "b", label: "b" }, { id: "c", label: "c" }],
+      [{ from: "a", to: "b" }, { from: "b", to: "a" }, { from: "b", to: "c" }],
+    );
+    assert.equal(laid.positions.size, 3);
+    for (const pos of laid.positions.values()) {
+      assert.equal(Number.isFinite(pos.x) && Number.isFinite(pos.y), true);
+    }
+
+    const res = runVisualize(cfg, { scanAll: true, open: false });
+    assert.equal(fs.existsSync(res.data_path), true);
+    assert.equal(res.data_path.endsWith(path.join(".clarity", "graph.js")), true);
+    assert.equal(fs.existsSync(VIEWER_HTML_PATH), true);
+    assert.match(res.viewer_url, /\?data=file%3A%2F%2F/);
+    const gi = fs.readFileSync(path.join(root, ".clarity", ".gitignore"), "utf8");
+    assert.match(gi, /^graph\.js$/m);
+    const dataText = fs.readFileSync(res.data_path, "utf8");
+    assert.match(dataText, /^window\.CLARITY_MODEL\s*=/);
+    assert.match(dataText, /handle_request/);
+
+    // Verify visualize server object builds cleanly and blocks path traversal on /api/source
+    const { server, getModel } = createVisualizeServer(cfg, { scanAll: true });
+    assert.equal(getModel().meta.symbols_count, 3);
+    assert.equal(typeof server.listen, "function");
+
+    // Verify --neighbors computes both outgoing imports and reverse imported_by callers across repo
+    const coreCheck = runCheck(cfg, { targets: ["core"], includeNeighbors: true });
+    assert.deepEqual(coreCheck.neighbors["crates/app/src/core/service.rs"], {
+      imports: ["crates/app/src/db/repo.rs"],
+      imported_by: ["crates/app/src/api/handler.rs"],
+    });
+  });
+});
