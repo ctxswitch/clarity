@@ -19,6 +19,8 @@ import { computeScore } from "../clarity_cli/scoring.mjs";
 import { buildVisualizationModel } from "../clarity_cli/viz_model.mjs";
 import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz.mjs";
 import { createVisualizeServer } from "../clarity_cli/viz_server.mjs";
+import { evaluateHook } from "../clarity_cli/hook_run.mjs";
+import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../clarity_cli/hooks.mjs";
 import "../../viewer/layout.js";
 
 function withTempDir(fn) {
@@ -576,5 +578,96 @@ test("visualize builds component/file/symbol call-path model, lays out cyclic gr
       imports: ["crates/app/src/db/repo.rs"],
       imported_by: ["crates/app/src/api/handler.rs"],
     });
+  });
+});
+
+test("hooks install, status, disable, reset across all harnesses and evaluateHook enforces P0 boundaries silently on clean edits", () => {
+  withTempDir((root) => {
+    fs.mkdirSync(path.join(root, ".git", "hooks"), { recursive: true });
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "api", paths: ["crates/app/src/api/**"], owns: "API", forbid_imports: ["db"] },
+          { name: "db", paths: ["crates/app/src/db/**"], owns: "DB" },
+        ],
+      }),
+    );
+    // Pre-existing unrelated hooks in Antigravity and Claude settings must be preserved
+    writeFile(
+      root,
+      ".agents/hooks.json",
+      JSON.stringify({ "user-lint": { PostToolUse: [{ matcher: "run_command", hooks: [{ type: "command", command: "./lint.sh" }] }] } }),
+    );
+    writeFile(
+      root,
+      ".claude/settings.local.json",
+      JSON.stringify({ permissions: { allow: ["Read"] }, hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "./keep.sh" }] }] } }),
+    );
+    writeFile(root, "crates/app/src/api/clean.rs", "pub fn ok() -> i32 { 1 }\n");
+    writeFile(root, "crates/app/src/api/bad.rs", "use crate::db::repo;\npub fn leak() {}\n");
+    writeFile(root, "crates/app/src/db/repo.rs", "pub fn query() {}\n");
+
+    const cfg = loadBoundaries(root);
+    const onRes = enableHooks(cfg, { all: true, git: true });
+    assert.equal(onRes.installed.length, ALL_HARNESSES.length);
+    assert.equal(onRes.git.installed, true);
+
+    const status = getHooksStatus(loadBoundaries(root));
+    assert.equal(status.enabled, true);
+    assert.equal(status.harnesses.every((h) => h.state === "wired"), true);
+    assert.equal(status.git_pre_commit.wired, true);
+
+    // Unrelated user hooks preserved
+    const agyJson = JSON.parse(fs.readFileSync(path.join(root, ".agents/hooks.json"), "utf8"));
+    assert.ok(agyJson["user-lint"]);
+    assert.ok(agyJson.clarity);
+    const claudeJson = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.local.json"), "utf8"));
+    assert.deepEqual(claudeJson.permissions, { allow: ["Read"] });
+    assert.equal(claudeJson.hooks.PostToolUse.length, 2);
+
+    // Clean edit -> silent {}
+    const cleanResp = evaluateHook("antigravity", "post-edit", {
+      cwd: root,
+      toolCall: { name: "edit_file", args: { Path: path.join(root, "crates/app/src/api/clean.rs") } },
+    });
+    assert.deepEqual(cleanResp, {});
+
+    // P0 forbidden import -> exact harness-specific formats
+    const badPath = path.join(root, "crates/app/src/api/bad.rs");
+    const agyBad = evaluateHook("antigravity", "post-edit", { cwd: root, toolCall: { args: { Path: badPath } } });
+    assert.match(agyBad.overwriteResult, /Clarity boundary violation/);
+
+    const claudeBad = evaluateHook("claude", "post-edit", { cwd: root, tool_input: { file_path: badPath } });
+    assert.equal(claudeBad.hookSpecificOutput.hookEventName, "PostToolUse");
+    assert.match(claudeBad.hookSpecificOutput.additionalContext, /forbid rule `db`/);
+
+    const cursorBad = evaluateHook("cursor", "post-edit", { cwd: root, file_path: badPath });
+    assert.match(cursorBad.additional_context, /forbid rule `db`/);
+
+    const copilotBad = evaluateHook("copilot", "post-edit", { cwd: root, toolArgs: JSON.stringify({ path: badPath }) });
+    assert.match(copilotBad.additionalContext, /forbid rule `db`/);
+
+    // Stop continuation guard prevents loops
+    const stopLoop = evaluateHook("antigravity", "stop", { cwd: root, continuationActive: true });
+    assert.deepEqual(stopLoop, {});
+
+    // Off disables hook evaluation immediately
+    disableHooks(loadBoundaries(root));
+    const disabledResp = evaluateHook("claude", "post-edit", { cwd: root, tool_input: { file_path: badPath } });
+    assert.deepEqual(disabledResp, {});
+
+    // Reset cleans Clarity entries while preserving user hooks and deleting Clarity-only manifests
+    const resetRes = resetHooks(loadBoundaries(root));
+    assert.equal(resetRes.removed.length, ALL_HARNESSES.length);
+    assert.equal(resetRes.git_removed, true);
+    const agyAfter = JSON.parse(fs.readFileSync(path.join(root, ".agents/hooks.json"), "utf8"));
+    assert.ok(agyAfter["user-lint"]);
+    assert.equal(agyAfter.clarity, undefined);
+    const claudeAfter = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.local.json"), "utf8"));
+    assert.equal(claudeAfter.hooks.PostToolUse.length, 1);
+    assert.equal(fs.existsSync(path.join(root, ".github/hooks/clarity.json")), false);
   });
 });

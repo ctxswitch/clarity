@@ -38,6 +38,7 @@ git clone https://github.com/ctxswitch/clarity.git ~/.agents/skills/clarity
 |---|---|---|
 | **Setup** | `init` | Inspect repo + confirm boundaries → write `.clarity/boundaries.json` & `.clarity/ledger.json` |
 | | `doctor` | Detect dead globs, unused waivers, unowned modules, and stale/orphaned ledger entries |
+| | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git |
 | **Design** | `shape [feature]` | No-code Seam Brief before coding (ownership, placement, earned abstractions) |
 | **Evaluate** | `review [diff]` | Post-work seam review on branch/uncommitted diff (isolated fresh subagent + ledger) |
 | | `audit [<path> \| --all]` | Wide codebase scan: boundary drift, fragmentation signals, unowned files, dependency graph & cycles |
@@ -62,6 +63,7 @@ The bundled CLI (`scripts/clarity`) runs offline with zero dependencies and supp
 ./scripts/clarity check --diff --neighbors --json # Diff checks + incoming/outgoing file callers
 ./scripts/clarity diff --out /tmp/diff.patch      # Combined branch + working-tree diff
 ./scripts/clarity doctor                          # Config, waiver, and ledger health
+./scripts/clarity hooks status                    # Inspect/manage harness & git boundary hooks
 ./scripts/clarity visualize                       # Start local interactive architecture viewer
 ./scripts/clarity verify                          # Run configured verify_commands
 ```

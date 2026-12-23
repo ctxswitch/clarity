@@ -10,6 +10,8 @@ import { loadBoundaries } from "./config.mjs";
 import { runDiscover } from "./discover.mjs";
 import { runDoctor } from "./doctor.mjs";
 import { collectGitDiff } from "./files.mjs";
+import { runHookCommand } from "./hook_run.mjs";
+import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "./hooks.mjs";
 import {
   addFindings,
   appendWaiver,
@@ -389,10 +391,81 @@ function cmdDiff(argv) {
   return 0;
 }
 
+function cmdHooks(argv) {
+  const action = (argv[0] || "status").toLowerCase();
+  const rest = argv.slice(1);
+  const { flags, positionals } = parseFlags(rest, new Set(["harness", "config"]));
+  const cfg = loadBoundaries(null, flags.config || null);
+
+  if (action === "status") {
+    const st = getHooksStatus(cfg);
+    if (flags.json) {
+      printJson(st);
+      return 0;
+    }
+    console.log(
+      `Hooks: ${st.env_disabled ? "disabled (CLARITY_HOOK_DISABLED=1)" : st.enabled ? "enabled" : "disabled"}`,
+    );
+    for (const h of st.harnesses) {
+      const det = h.detected ? "" : " (not detected)";
+      console.log(`  ${h.harness.padEnd(12)} ${h.state.padEnd(12)} ${h.manifest}${det}`);
+    }
+    if (st.git_pre_commit.available) {
+      console.log(`  ${"git".padEnd(12)} ${(st.git_pre_commit.wired ? "wired" : "not_wired").padEnd(12)} .git/hooks/pre-commit`);
+    }
+    return 0;
+  }
+
+  if (action === "on") {
+    const requested = [];
+    if (typeof flags.harness === "string") {
+      requested.push(...flags.harness.split(",").map((s) => s.trim()).filter(Boolean));
+    }
+    requested.push(...positionals.filter((p) => ALL_HARNESSES.includes(p)));
+    const res = enableHooks(cfg, {
+      harnesses: requested,
+      all: Boolean(flags.all),
+      git: Boolean(flags.git),
+    });
+    if (flags.json) {
+      printJson(res);
+      return 0;
+    }
+    if (res.installed.length === 0) {
+      console.log("No harness directories detected. Pass --all or --harness <name> (e.g. antigravity,claude,codex,cursor,gemini,copilot,grok).");
+    } else {
+      console.log(`Installed Clarity hooks for ${res.installed.length} harness(es):`);
+      for (const it of res.installed) console.log(`  ${it.harness}: ${it.manifest}`);
+    }
+    if (res.git?.installed) console.log(`  git: .git/hooks/pre-commit`);
+    for (const sk of res.skipped) console.log(`  skipped ${sk.harness} (${sk.reason})`);
+    return 0;
+  }
+
+  if (action === "off") {
+    const res = disableHooks(cfg);
+    if (flags.json) printJson(res);
+    else console.log("Clarity hooks disabled in .clarity/boundaries.json. Re-enable with `clarity hooks on`.");
+    return 0;
+  }
+
+  if (action === "reset") {
+    const res = resetHooks(cfg);
+    if (flags.json) printJson(res);
+    else {
+      console.log(`Removed Clarity hook entries from ${res.removed.length} manifest(s)${res.git_removed ? " + git pre-commit" : ""}.`);
+      for (const r of res.removed) console.log(`  ${r.harness}: ${r.action} ${r.manifest}`);
+    }
+    return 0;
+  }
+
+  throw new Error(`Unknown hooks action '${action}'. Expected: status | on | off | reset`);
+}
+
 export function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "-h" || cmd === "--help") {
-    console.log("Usage: clarity <context|discover|check|diff|graph|doctor|score|ledger|waive|verify|visualize> [options]");
+    console.log("Usage: clarity <context|discover|check|diff|graph|doctor|hooks|score|ledger|waive|verify|visualize> [options]");
     return 0;
   }
   try {
@@ -402,6 +475,8 @@ export function main(argv) {
     if (cmd === "diff") return cmdDiff(rest);
     if (cmd === "graph") return cmdCheck(rest, { forceGraph: true });
     if (cmd === "doctor") return cmdDoctor(rest);
+    if (cmd === "hook") return runHookCommand(rest);
+    if (cmd === "hooks") return cmdHooks(rest);
     if (cmd === "score") return cmdScore(rest);
     if (cmd === "ledger") return cmdLedger(rest);
     if (cmd === "waive") return cmdWaive(rest);

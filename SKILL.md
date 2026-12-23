@@ -29,6 +29,7 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 |---|---|---|---|
 | **Setup** | `init` | Inspect repo + confirm boundaries → write `.clarity/boundaries.json` & `.clarity/ledger.json` | [reference/init.md](reference/init.md) |
 | | `doctor` | Detect dead globs, unused waivers, unowned modules, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
+| | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
 | **Design** | `shape [feature]` | No-code Seam Brief before coding (ownership, placement, earned abstractions) | [reference/shape.md](reference/shape.md) |
 | **Evaluate** | `review [diff]` | Post-work seam review on current branch/uncommitted diff (fresh sub-agent + ledger) | [reference/review.md](reference/review.md) |
 | | `audit [<path> \| --all]` | Wide codebase/subsystem scan: boundary drift, fragmentation, unowned files, dependency graph & cycles | [reference/audit.md](reference/audit.md) |

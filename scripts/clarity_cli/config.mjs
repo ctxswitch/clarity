@@ -158,6 +158,7 @@ export function loadBoundaries(repoRootOverride, configPathOverride) {
     baseBranch: String(raw.base_branch || "main"),
     ignorePaths,
     verifyCommands: (raw.verify_commands || []).map(String),
+    hooksEnabled: raw.hooks?.enabled !== false,
     rules,
     components,
     waivers,
