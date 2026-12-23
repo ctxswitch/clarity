@@ -12,6 +12,7 @@ import { runDoctor } from "./doctor.mjs";
 import { collectGitDiff } from "./files.mjs";
 import { runHookCommand } from "./hook_run.mjs";
 import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "./hooks.mjs";
+import { runInstallCli } from "./install.mjs";
 import {
   addFindings,
   appendWaiver,
@@ -462,13 +463,19 @@ function cmdHooks(argv) {
   throw new Error(`Unknown hooks action '${action}'. Expected: status | on | off | reset`);
 }
 
+function cmdInstallAction(action, argv) {
+  const { flags } = parseFlags(argv, new Set(["providers", "scope", "source"]));
+  return runInstallCli(action, flags);
+}
+
 export function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "-h" || cmd === "--help") {
-    console.log("Usage: clarity <context|discover|check|diff|graph|doctor|hooks|score|ledger|waive|verify|visualize> [options]");
+    console.log("Usage: clarity <install|link|uninstall|context|discover|check|diff|graph|doctor|hooks|score|ledger|waive|verify|visualize> [options]");
     return 0;
   }
   try {
+    if (cmd === "install" || cmd === "link" || cmd === "uninstall") return cmdInstallAction(cmd, rest);
     if (cmd === "context") return cmdContext(rest);
     if (cmd === "discover") return cmdDiscover(rest);
     if (cmd === "check") return cmdCheck(rest);

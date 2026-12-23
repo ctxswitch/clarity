@@ -1,0 +1,25 @@
+{
+  "name": "@ctxswitch/clarity",
+  "version": "0.1.0",
+  "description": "A stateful code health and structure toolkit for engineers and AI coding agents",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "clarity": "./scripts/clarity"
+  },
+  "files": [
+    "SKILL.md",
+    "reference",
+    "scripts",
+    "viewer",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ctxswitch/clarity.git"
+  }
+}

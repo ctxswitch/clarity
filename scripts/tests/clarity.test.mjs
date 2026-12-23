@@ -21,6 +21,7 @@ import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz.mjs";
 import { createVisualizeServer } from "../clarity_cli/viz_server.mjs";
 import { evaluateHook } from "../clarity_cli/hook_run.mjs";
 import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../clarity_cli/hooks.mjs";
+import { installSkill, linkSkill, uninstallSkill } from "../clarity_cli/install.mjs";
 import "../../viewer/layout.js";
 
 function withTempDir(fn) {
@@ -669,5 +670,53 @@ test("hooks install, status, disable, reset across all harnesses and evaluateHoo
     const claudeAfter = JSON.parse(fs.readFileSync(path.join(root, ".claude/settings.local.json"), "utf8"));
     assert.equal(claudeAfter.hooks.PostToolUse.length, 1);
     assert.equal(fs.existsSync(path.join(root, ".github/hooks/clarity.json")), false);
+  });
+});
+
+test("installSkill, linkSkill, and uninstallSkill manage project and global provider directories cleanly", () => {
+  withTempDir((root) => {
+    const projectRoot = path.join(root, "proj");
+    const homeDir = path.join(root, "home");
+    fs.mkdirSync(projectRoot, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+
+    // Project install across antigravity, codex (shares .agents/skills/clarity), and claude (symlinked)
+    const projRes = installSkill({
+      projectRoot,
+      homeDir,
+      scope: "project",
+      providers: ["antigravity", "codex", "claude"],
+    });
+    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity/SKILL.md")), true);
+    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity/.git")), false);
+    assert.equal(fs.existsSync(path.join(projectRoot, ".claude/skills/clarity/SKILL.md")), true);
+    assert.equal(projRes.installed.find((i) => i.provider === "codex").mode, "shared");
+    assert.equal(projRes.installed.find((i) => i.provider === "claude").mode, "symlink");
+
+    // Global install resolves Antigravity to ~/.gemini/config/skills/clarity and skips copilot
+    const globRes = installSkill({
+      projectRoot,
+      homeDir,
+      scope: "global",
+      providers: ["antigravity", "claude", "copilot"],
+    });
+    assert.equal(fs.existsSync(path.join(homeDir, ".gemini/config/skills/clarity/SKILL.md")), true);
+    assert.equal(fs.existsSync(path.join(homeDir, ".claude/skills/clarity/SKILL.md")), true);
+    assert.equal(globRes.skipped.length, 1);
+    assert.equal(globRes.skipped[0].provider, "copilot");
+
+    // Uninstall project removes installed skill directories cleanly
+    const unRes = uninstallSkill({ projectRoot, homeDir, scope: "project" });
+    assert.equal(unRes.removed.length, 2);
+    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity")), false);
+    assert.equal(fs.existsSync(path.join(projectRoot, ".claude/skills/clarity")), false);
+
+    // Submodule link mode
+    const vendorDir = path.join(projectRoot, "vendor/clarity");
+    fs.mkdirSync(vendorDir, { recursive: true });
+    fs.writeFileSync(path.join(vendorDir, "SKILL.md"), "---\nname: clarity\n---\n");
+    const linkRes = linkSkill({ projectRoot, sourcePath: "vendor/clarity", providers: ["antigravity", "cursor"] });
+    assert.equal(linkRes.linked.length, 2);
+    assert.equal(fs.lstatSync(path.join(projectRoot, ".cursor/skills/clarity")).isSymbolicLink(), true);
   });
 });
