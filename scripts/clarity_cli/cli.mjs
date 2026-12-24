@@ -321,7 +321,7 @@ function cmdScore(argv) {
     const cfg = loadBoundaries();
     items = listFindings(cfg.repoRoot, { status: "open", component: flags.component || null });
   }
-  const scored = computeScore(items, { mode: flags.mode || "critique" });
+  const scored = computeScore(items, { mode: flags.mode || "dissect" });
   printJson(scored);
   return 0;
 }

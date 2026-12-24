@@ -1,13 +1,13 @@
-# Clarity Critique
+# Clarity Dissect
 
-Perform a **structural and architectural teardown** of a component, module, subsystem, or repository—evaluating ownership boundaries, seams, dependency graphs & cycles, coupling, mixed-concern sprawl, and over-fragmentation—persist confirmed findings to `.clarity/ledger.json`, and produce a concrete, behavior-preserving structural refactor plan. Do not edit code during critique.
+Perform a **structural and architectural teardown** of a component, module, subsystem, or repository—evaluating ownership boundaries, seams, dependency graphs & cycles, coupling, mixed-concern sprawl, and over-fragmentation—persist confirmed findings to `.clarity/ledger.json`, and produce a concrete, behavior-preserving structural refactor plan. Do not edit code during dissection.
 
-Use `critique` to answer: *"Are the ownership boundaries, seams, dependency graph, and module splits right?"*
+Use `dissect` to answer: *"Are the ownership boundaries, seams, dependency graph, and module splits right?"*
 For **overall code health** (duplication, local complexity, readability, comment accuracy, error clarity), use [audit.md](audit.md). For **changes** (catching both structure and health on a branch diff), use [review.md](review.md).
 
 ## Step 1: Resolve target
 
-Resolve the user's target to a specific component name from `.clarity/boundaries.json`, a concrete directory/module path, or `--all` for a repo-wide structural critique.
+Resolve the user's target to a specific component name from `.clarity/boundaries.json`, a concrete directory/module path, or `--all` for a repo-wide structural dissection.
 
 ## Step 2: Gather deterministic structural metrics and prior state
 
@@ -16,7 +16,7 @@ Run:
 ```bash
 # Scoped component or path:
 <skill-dir>/scripts/clarity check <target> --graph --neighbors --json
-# Or repo-wide structural critique:
+# Or repo-wide structural dissection:
 <skill-dir>/scripts/clarity check --all --graph --json
 ```
 
@@ -30,7 +30,7 @@ And fetch overlapping open findings:
 
 ## Step 3: Run isolated fresh-context structural teardown
 
-**Hard invariant:** Delegate deep structural inspection to **one fresh read-only sub-agent** (`invoke_subagent`, TypeName `research`). Only run inline if no sub-agent tool is exposed, and prefix the report with `⚠️ DEGRADED: inline critique (no sub-agent tool exposed)`.
+**Hard invariant:** Delegate deep structural inspection to **one fresh read-only sub-agent** (`invoke_subagent`, TypeName `research`). Only run inline if no sub-agent tool is exposed, and prefix the report with `⚠️ DEGRADED: inline dissect (no sub-agent tool exposed)`.
 
 Instruct the sub-agent to:
 1. **No-shell constraint:** Use **`read_file` ONLY—do NOT run `run_command`, `git`, `grep`, or any shell commands** (so it never blocks waiting on user shell approvals). Pass the exact target file list (from `by_component`) and caller/callee file paths (from `neighbors`: `imports` and `imported_by`) directly in the prompt.
@@ -53,7 +53,7 @@ Instruct the sub-agent to:
 
 ## Step 4: Score, persist, and deliver the full report
 
-Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, deterministic facts, and [scoring-rubric.md](scoring-rubric.md). Write validated findings to a temp JSON file, compute the canonical score and verdict mechanically (`clarity score --mode critique --json <temp-findings.json>`), persist via `clarity ledger add` / `clarity ledger update`, delete the temp file, and present the complete teardown in chat:
+Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, deterministic facts, and [scoring-rubric.md](scoring-rubric.md). Write validated findings to a temp JSON file, compute the canonical score and verdict mechanically (`clarity score --mode dissect --json <temp-findings.json>`), persist via `clarity ledger add` / `clarity ledger update`, delete the temp file, and present the complete teardown in chat:
 
 1. **Header**: `Verdict: <verdict> | Score: <total>/20 | Method: fresh-subagent (<conversationId>) | Target: <target>`
 2. **Executive Structural Diagnosis**: blunt 2–3 sentence architectural read + deterministic snapshot (components, files, `P0` boundary violations, cycles, fragmentation signals, unowned files).
@@ -61,7 +61,7 @@ Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, de
 4. **Prior Findings Check** *(if any overlapped)*
 5. **Structural Findings** (grouped `P0` → `P1` → `P2`, with assigned `C<n>` ledger IDs and clickable links)
 6. **Recommended Actions (Full Ordered Sequence)**: map **every** actionable finding (`P0` → `P1` → `P2`, boundary moves & cycle breaks first, then mixed-concern splits, then over-split merges) into a numbered command list with concise focus context and behavior-preservation notes.
-   - **Rules for recommendations:** Only recommend commands from `/clarity decouple`, `/clarity defrag`, `/clarity fix`, `/clarity waive` (plus `/clarity init` for unowned modules, or `/clarity distill`/`/clarity extract` only when a structural seam requires removing a bad wrapper or extracting a shared owner). Never recommend `/clarity audit`, `/clarity critique`, `/clarity review`, or `/clarity shape` as a remediation step. Skip commands that address zero issues. End with `/clarity critique <target>` as the single final re-verification step if any fixes were recommended.
+   - **Rules for recommendations:** Only recommend commands from `/clarity decouple`, `/clarity defrag`, `/clarity fix`, `/clarity waive` (plus `/clarity init` for unowned modules, or `/clarity simplify`/`/clarity extract` only when a structural seam requires removing a bad wrapper or extracting a shared owner). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity dissect <target>` as the single final re-verification step if any fixes were recommended.
 7. **What Holds Cleanly**
 8. **Ledger line**: `Open ledger: X P0, Y P1, Z P2`
 

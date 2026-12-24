@@ -1,4 +1,4 @@
-# Clarity Distill
+# Clarity Simplify
 
 A ruthless simplification and deletion pass on a targeted module, file set, or recent diff. Strip over-engineering, unearned indirection, and cognitive drag down to the simplest optimal implementation—while preserving exact external behavior.
 
@@ -8,7 +8,7 @@ A ruthless simplification and deletion pass on a targeted module, file set, or r
 
 1. Read [anti-patterns.md](anti-patterns.md) immediately before touching any code.
 2. Read `.clarity/boundaries.json` (so simplifications never accidentally merge across an intentional ownership boundary).
-3. Record baseline shape and check for open ledger findings in scope (`over-engineering`, `simplicity`, `maintainability` findings from prior `review`, `critique`, or `audit` runs serve as priority inputs):
+3. Record baseline metrics and check for open ledger findings in scope (`over-engineering`, `simplicity`, `maintainability` findings from prior `review`, `dissect`, or `audit` runs serve as priority inputs):
 
 ```bash
 <skill-dir>/scripts/clarity check <target | --diff> --json
@@ -41,7 +41,7 @@ If a target is already clean and minimal, **say so and stop**—never churn work
 - **Public API pause threshold:** Summarize planned cuts in 3–5 bullets and confirm before deleting **externally consumed or published public APIs** (cross-crate/package contracts or public endpoints). Crate-internal `pub` items with zero external callers can be simplified directly.
 
 Non-negotiable rules:
-- **Net reduction bias (without over-compressing):** Distill should *remove* layers, hops, and unnecessary complexity—never replace one wrapper with a brand-new wrapper, **and never compress clear code into dense iterator/closure chains, opaque macros, or cryptic one-liners just to save lines**.
+- **Net reduction bias (without over-compressing):** `simplify` should *remove* layers, hops, and unnecessary complexity—never replace one wrapper with a brand-new wrapper, **and never compress clear code into dense iterator/closure chains, opaque macros, or cryptic one-liners just to save lines**.
 - **Verify constraint comments before touching them:** Keep brief factual comments that are verified against the code (non-obvious lock order, race guards, external API quirks); delete stale, narrative, or false-truth comments.
 - **Exact behavior preservation:** Preserve every observable invariant, error path, ordering guarantee, and edge case.
 - **Respect boundaries:** Never inline code across a `forbid_imports` / `must_not_know` seam just to save lines.

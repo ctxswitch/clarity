@@ -2,7 +2,7 @@
 
 Run an isolated post-work review **strictly between changes** (default: current branch + uncommitted diff), catching **both structural defects** (ownership boundaries, seams, cycles, fragmentation) **and code-health defects** (over-engineering, duplication, simplicity, human maintainability) introduced or worsened by the diff. Persist confirmed findings to `.clarity/ledger.json` and guide triage. Do not edit code during review.
 
-For overall **code health** on existing code use [audit.md](audit.md). For **structural & architectural teardown** on existing code use [critique.md](critique.md).
+For overall **code health** on existing code use [audit.md](audit.md). For **structural & architectural teardown** on existing code use [dissect.md](dissect.md).
 
 ## Step 1: Resolve scope
 
@@ -72,7 +72,7 @@ Deliver the full report in chat:
 4. **Prior Findings Check** *(if applicable)*: `ID`: `fixed` / `still_open` / `partially_fixed` with one-line evidence.
 5. **Findings** (grouped `P0` → `P1` → `P2`, with ledger IDs and clickable file links).
 6. **Recommended Actions (Ordered Sequence)**: map **every** actionable finding introduced/worsened by the diff (`P0` → `P1` → `P2`) into a numbered command list with concise focus context.
-   - **Rules for recommendations:** Only recommend commands from `/clarity fix`, `/clarity decouple`, `/clarity defrag`, `/clarity distill`, `/clarity extract`, `/clarity polish`, `/clarity waive` (never `/clarity audit`, `/clarity critique`, `/clarity review`, or `/clarity shape` as a remediation step). Skip commands that address zero issues. End with `/clarity review` as the single final re-verification step if any fixes were recommended.
+   - **Rules for recommendations:** Only recommend commands from `/clarity fix`, `/clarity decouple`, `/clarity defrag`, `/clarity simplify`, `/clarity extract`, `/clarity polish`, `/clarity waive` (never `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step). Skip commands that address zero issues. End with `/clarity review` as the single final re-verification step if any fixes were recommended.
 7. **What Works Well**: 1–3 bullets.
 8. **Ledger line**: `Open ledger: X P0, Y P1, Z P2`.
 

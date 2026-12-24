@@ -2,7 +2,7 @@
 
 Improve **human comprehension, readability, and incident diagnosability** on a targeted module, file, or diff—while preserving exact external behavior.
 
-Unlike `distill` (which focuses on deleting excess abstractions), `polish` is explicitly permitted to **add** lines when doing so lowers human cognitive load (e.g., replacing a positional tuple with a named struct, breaking a dense chained expression into named steps, or enriching bare error context)—while actively **removing** noisy narrative and false-truth comments.
+Unlike `simplify` (which focuses on deleting excess abstractions), `polish` is explicitly permitted to **add** lines when doing so lowers human cognitive load (e.g., replacing a positional tuple with a named struct, breaking a dense chained expression into named steps, or enriching bare error context)—while actively **removing** noisy narrative and false-truth comments.
 
 ## Step 1: Load anti-patterns, boundaries, and open ledger
 

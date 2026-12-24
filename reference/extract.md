@@ -2,7 +2,7 @@
 
 Identify genuinely duplicated logic or recurring shared patterns, extract them into one clean, well-owned shared seam, migrate every caller, delete the dead copies, and verify exact behavior preservation.
 
-`extract` targets reusable shared seams (cross-file patterns or 3+ cohesive intra-file blocks). Single-file cleanup belongs to [distill.md](distill.md).
+`extract` targets reusable shared seams (cross-file patterns or 3+ cohesive intra-file blocks). Single-file cleanup belongs to [simplify.md](simplify.md).
 
 ## Step 1: Load anti-patterns, boundaries, and open ledger
 

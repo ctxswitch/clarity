@@ -51,10 +51,10 @@ After installing and reloading your coding agent, initialize Clarity in your pro
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
 /clarity audit                  # Scan code health: duplication, over-engineering, simplicity & maintainability
-/clarity critique               # Analyze structure: ownership boundaries, dependency cycles & module splits
+/clarity dissect                # Analyze structure: ownership boundaries, dependency cycles & module splits
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
-/clarity shape <feature>        # Agree on ownership and seams before writing code
+/clarity blueprint <feature>    # Agree on ownership and seams before writing code
 /clarity review                 # Catch both code-health and structural regressions in your current diff
 ```
 
@@ -70,7 +70,7 @@ Clarity evaluates and improves codebases across five structural pillars, combini
 
 ### Stateful Across Sessions
 
-Clarity tracks boundaries, named architectural rules, waivers, and open findings in `.clarity/` (managed for you by `init`, `doctor`, `review`, `critique`, `fix`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, score findings deterministically across all five pillars (`/20`), flag stale findings automatically when files change, and output a prioritized, behavior-preserving sequence of remediation commands.
+Clarity tracks boundaries, named architectural rules, waivers, and open findings in `.clarity/` (managed for you by `init`, `doctor`, `review`, `dissect`, `fix`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, score findings deterministically across all five pillars (`/20`), flag stale findings automatically when files change, and output a prioritized, behavior-preserving sequence of remediation commands.
 
 ### Interactive Architecture Viewer
 
@@ -93,15 +93,15 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 | **Setup** | `init` | Discover repository structure, confirm boundaries, and initialize tracking |
 | | `doctor` | Detect dead paths, unused waivers, unowned modules, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Design** | `shape [feature]` | Produce a no-code Seam Brief defining ownership, abstractions, and dependencies before coding |
+| **Design** | `blueprint [feature]` | Produce a no-code Seam Blueprint defining ownership, abstractions, and dependencies before coding |
 | **Evaluate** | `review [diff]` | Isolated diff gate catching both code-health and structural regressions between changes |
 | | `audit [<target> \| --all]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability, and config health |
-| | `critique [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
+| | `dissect [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
 | | `visualize [<target> \| --all]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `fix [IDs \| all]` | Resolve open tracked findings with a behavior-preservation verification gate |
 | | `decouple [target]` | Split mixed-concern modules and move misplaced code to its rightful owner |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and micro-file stubs into cohesive files |
-| | `distill [target]` | Strip unnecessary abstractions, wrappers, and dead weight while preserving exact behavior |
+| | `simplify [target]` | Strip unnecessary abstractions, wrappers, and dead weight while preserving exact behavior |
 | | `extract [target]` | Consolidate duplicated logic into one clean shared seam and migrate all callers |
 | | `polish [target]` | Improve naming, types, happy-path readability, comment accuracy, and error diagnosability |
 | | `waive <ID> --reason "..."` | Record a scoped, user-confirmed exception |

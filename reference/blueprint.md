@@ -1,6 +1,6 @@
-# Clarity Shape
+# Clarity Blueprint
 
-Design clean component ownership and seams **before** writing code. Returns a compact, confirmed **Seam Brief** and stops—never writes implementation code or edits `.clarity/`.
+Design clean component ownership and seams **before** writing code. Returns a compact, confirmed **Seam Blueprint** and stops—never writes implementation code or edits `.clarity/`.
 
 ## Step 1: Load architectural context
 
@@ -11,7 +11,7 @@ Design clean component ownership and seams **before** writing code. Returns a co
 
 If ownership, public API surface, or an architectural constraint is genuinely ambiguous from the repo and prompt, ask **at most one focused round of 2–3 questions** (concrete options, no generic questionnaires) and wait for answers. If the boundaries are already clear, skip straight to Step 3.
 
-## Step 3: Write the Seam Brief
+## Step 3: Write the Seam Blueprint
 
 Keep it sharp and proportional to the task (5–10 bullets for a small feature; full structure below for multi-component work):
 
@@ -31,4 +31,4 @@ Keep it sharp and proportional to the task (5–10 bullets for a small feature; 
 
 ## Step 4: Confirm and stop
 
-Present the Seam Brief for user confirmation or adjustment, then stop. Do not write implementation code until the user approves the seams.
+Present the Seam Blueprint for user confirmation or adjustment, then stop. Do not write implementation code until the user approves the seams.

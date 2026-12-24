@@ -18,7 +18,7 @@ function scoreForCounts({ P0, P1, P2 }) {
   return 4;
 }
 
-export function computeScore(findings, { mode = "critique" } = {}) {
+export function computeScore(findings, { mode = "dissect" } = {}) {
   const counts = {};
   for (const pillar of PILLARS) {
     counts[pillar] = { P0: 0, P1: 0, P2: 0 };

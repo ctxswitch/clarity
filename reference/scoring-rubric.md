@@ -1,6 +1,6 @@
 # Clarity Scoring & Severity Rubric
 
-Use this rubric in `review` and `critique` so verdicts, severities, and pillar scores stay predictable, calibrated, and mechanically consistent across runs.
+Use this rubric in `review` and `dissect` so verdicts, severities, and pillar scores stay predictable, calibrated, and mechanically consistent across runs.
 
 ## 1. One Primary Category Per Finding (Canonical Tie-Breaker)
 

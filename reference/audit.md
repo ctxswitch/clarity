@@ -3,7 +3,7 @@
 Run an **overall code-health audit** across a repository, subsystem, or module—evaluating duplication, over-engineering, algorithmic simplicity, human maintainability, and `.clarity/` config/ledger hygiene. Do not edit code during the audit; document verified causes and map each one to concrete action commands.
 
 Use `audit` to answer: *"Is this code clean, simple, DRY, and maintainable for a human?"*
-For **structural and architectural integrity** (ownership boundaries, dependency graphs, cycles, mixed-concern splits, and over-fragmented files), use [critique.md](critique.md). For **changes** (catching both health and structure on a branch diff), use [review.md](review.md).
+For **structural and architectural integrity** (ownership boundaries, dependency graphs, cycles, mixed-concern splits, and over-fragmented files), use [dissect.md](dissect.md). For **changes** (catching both health and structure on a branch diff), use [review.md](review.md).
 
 ## Step 1: Resolve scope and run baseline scans
 
@@ -39,7 +39,7 @@ Emit a short one-line progress note summarizing the scan scope before sampling f
 5. **Config & Ledger Hygiene (`doctor`)**
    - Stale or orphaned open findings, dead globs, or unused waivers.
 6. **Structural Cross-Reference (brief only)**
-   - If `clarity check` surfaced `P0` `forbid_imports` violations or `fragmentation_signals`, note their count in one line in the summary so nothing is hidden, and leave deep ownership/dependency/splitting analysis to `critique`.
+   - If `clarity check` surfaced `P0` `forbid_imports` violations or `fragmentation_signals`, note their count in one line in the summary so nothing is hidden, and leave deep ownership/dependency/splitting analysis to `dissect`.
 
 ## Step 3: Deliver the Code Health Audit report + Recommended Actions
 
@@ -55,7 +55,7 @@ Present the complete audit report in chat **first**:
    - `N. /clarity audit <scope>` — final re-verification step (only if any fixes were recommended)
 
    **Rules for recommendations:**
-   - **Only recommend commands from:** `/clarity distill`, `/clarity extract`, `/clarity polish`, `/clarity fix`, `/clarity waive` (plus `/clarity init` or `/clarity doctor` only when `doctor` flagged config drift, and `/clarity decouple` / `/clarity defrag` only if a deterministic `P0` boundary violation was directly surfaced). Never recommend `/clarity audit`, `/clarity critique`, `/clarity review`, or `/clarity shape` as a remediation step.
+   - **Only recommend commands from:** `/clarity simplify`, `/clarity extract`, `/clarity polish`, `/clarity fix`, `/clarity waive` (plus `/clarity init` or `/clarity doctor` only when `doctor` flagged config drift, and `/clarity decouple` / `/clarity defrag` only if a deterministic `P0` boundary violation was directly surfaced). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step.
    - Order by severity first (`P0` → `P1` → `P2`), then leverage; skip commands that address zero issues.
    - Carry enough context on each line that the command knows exactly what to fix without re-discovering it.
    - End with `/clarity audit <scope>` as the single final re-verification step if any fixes were recommended.
