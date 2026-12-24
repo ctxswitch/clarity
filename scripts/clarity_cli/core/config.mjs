@@ -19,6 +19,21 @@ export const DEFAULT_IGNORE_PATHS = [
   "**/generated/**",
 ];
 
+export function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+export function updateBoundariesConfig(cfg, mutator) {
+  if (!cfg.exists) return null;
+  const raw = JSON.parse(fs.readFileSync(cfg.configPath, "utf8"));
+  const result = mutator(raw);
+  writeJsonAtomic(cfg.configPath, raw);
+  return { raw, result };
+}
+
 export function normalizeRelPath(p) {
   let norm = String(p).replace(/\\/g, "/").replace(/^\.\//, "");
   while (norm.includes("//")) norm = norm.replace("//", "/");

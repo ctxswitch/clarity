@@ -5,8 +5,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeCargoToml, analyzeRust } from "./analyzers_rust.mjs";
-import { normalizeRelPath } from "./config.mjs";
+import { analyzeCargoToml, analyzeRust, lineNumberAt, splitLines } from "./analyzers_rust.mjs";
+import { normalizeRelPath } from "../core/config.mjs";
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
 const SUPPORTED_EXTENSIONS = new Set([".rs", ".go", ".py", ...TS_EXTENSIONS]);
@@ -33,7 +33,7 @@ export function analyzeFile(repoRoot, relPath, tsAliases = []) {
   return null;
 }
 
-const TS_ALIAS_SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   ".git",
   ".clarity",
   ".tools",
@@ -44,6 +44,7 @@ const TS_ALIAS_SKIP_DIRS = new Set([
   "target",
   "node_modules",
   "vendor",
+  "Pods",
   "coverage",
   "__pycache__",
   ".venv",
@@ -86,7 +87,7 @@ export function loadTsconfigAliases(repoRoot) {
     const relDir = normalizeRelPath(path.relative(repoRoot, absDir));
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (TS_ALIAS_SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
+        if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
         walk(path.join(absDir, entry.name), depth + 1);
       } else if (entry.isFile() && entry.name === "tsconfig.json") {
         const relFile = relDir ? `${relDir}/tsconfig.json` : "tsconfig.json";
@@ -97,21 +98,6 @@ export function loadTsconfigAliases(repoRoot) {
   walk(repoRoot, 0);
   aliases.sort((a, b) => b.scopeDir.length - a.scopeDir.length || b.prefix.length - a.prefix.length);
   return aliases;
-}
-
-function splitLines(text) {
-  if (!text) return [];
-  const lines = text.split(/\r?\n/);
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
-  return lines;
-}
-
-function lineNumberAt(text, offset) {
-  let line = 1;
-  for (let i = 0; i < offset; i += 1) {
-    if (text.charCodeAt(i) === 10) line += 1;
-  }
-  return line;
 }
 
 function stripCCommentsPreserveLines(text) {

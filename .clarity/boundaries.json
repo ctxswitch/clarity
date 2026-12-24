@@ -38,9 +38,7 @@
     {
       "name": "cli-core",
       "paths": [
-        "scripts/clarity_cli/config.mjs",
-        "scripts/clarity_cli/ledger.mjs",
-        "scripts/clarity_cli/scoring.mjs"
+        "scripts/clarity_cli/core/**"
       ],
       "owns": "Boundary config loading and glob matching, ledger persistence, and deterministic scoring.",
       "must_not_know": "Source analyzers, graph visualization server, harness hooks, CLI argument parsing, browser viewer, or docs site.",
@@ -49,14 +47,7 @@
     {
       "name": "cli-analysis",
       "paths": [
-        "scripts/clarity_cli/analyzers.mjs",
-        "scripts/clarity_cli/analyzers_rust.mjs",
-        "scripts/clarity_cli/files.mjs",
-        "scripts/clarity_cli/checker.mjs",
-        "scripts/clarity_cli/fragmentation.mjs",
-        "scripts/clarity_cli/discover.mjs",
-        "scripts/clarity_cli/doctor.mjs",
-        "scripts/clarity_cli/symbols.mjs"
+        "scripts/clarity_cli/analysis/**"
       ],
       "owns": "Language import/symbol extraction, boundary and cycle checking, fragmentation detection, repo discovery, and config doctor.",
       "must_not_know": "Visualization HTTP server, harness hook installers, CLI entrypoint wiring, browser viewer, or docs site.",
@@ -65,9 +56,7 @@
     {
       "name": "cli-viz",
       "paths": [
-        "scripts/clarity_cli/viz_model.mjs",
-        "scripts/clarity_cli/viz.mjs",
-        "scripts/clarity_cli/viz_server.mjs"
+        "scripts/clarity_cli/viz/**"
       ],
       "owns": "Multi-level architecture visualization model builder, offline graph.js exporter, and loopback HTTP viewer server.",
       "must_not_know": "Hook installers, CLI entrypoint wiring, or the docs landing site.",
@@ -76,9 +65,7 @@
     {
       "name": "cli-hooks",
       "paths": [
-        "scripts/clarity_cli/hooks.mjs",
-        "scripts/clarity_cli/hook_run.mjs",
-        "scripts/clarity_cli/install.mjs"
+        "scripts/clarity_cli/hooks/**"
       ],
       "owns": "Agent harness and Git hook installation, fast P0 hook evaluation, and skill installation/linking.",
       "must_not_know": "Visualization server/model, CLI entrypoint wiring, browser viewer, or docs site.",

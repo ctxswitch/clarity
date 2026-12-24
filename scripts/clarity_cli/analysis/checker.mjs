@@ -3,33 +3,9 @@
  */
 
 import { analyzeFile, loadTsconfigAliases } from "./analyzers.mjs";
-import { globMatch } from "./config.mjs";
-import { collectTargetFiles, gitChangedFiles, walkRepoFiles } from "./files.mjs";
-import { detectFragmentation } from "./fragmentation.mjs";
-
-export { collectTargetFiles, gitChangedFiles, walkRepoFiles };
-
-function relativeCandidates(resolvedPath) {
-  const parts = resolvedPath.split("/");
-  const cands = [
-    resolvedPath,
-    `${resolvedPath}.rs`,
-    `${resolvedPath}/mod.rs`,
-    `${resolvedPath}.ts`,
-    `${resolvedPath}.tsx`,
-    `${resolvedPath}.js`,
-    `${resolvedPath}.jsx`,
-    `${resolvedPath}.py`,
-    `${resolvedPath}/index.ts`,
-    `${resolvedPath}/index.tsx`,
-    `${resolvedPath}/__init__.py`,
-  ];
-  if (parts.length > 2) {
-    const parent = parts.slice(0, -1).join("/");
-    cands.push(`${parent}.rs`, `${parent}/mod.rs`);
-  }
-  return cands;
-}
+import { globMatch } from "../core/config.mjs";
+import { collectTargetFiles, relativeCandidates, walkRepoFiles } from "./files.mjs";
+import { detectFragmentation, findCycles } from "./fragmentation.mjs";
 
 export function resolveImportTargetComponent(cfg, imp) {
   if (imp.resolvedPath) {
@@ -53,8 +29,7 @@ export function resolveImportTargetComponent(cfg, imp) {
 function importMatchesForbidden(cfg, imp, rule) {
   const targetComp = cfg.componentByName(rule);
   if (targetComp) {
-    const resolvedOwner = resolveImportTargetComponent(cfg, imp);
-    if (resolvedOwner === targetComp.name) return true;
+    return resolveImportTargetComponent(cfg, imp) === targetComp.name;
   }
 
   if (imp.resolvedPath && (rule.includes("/") || rule.includes("*"))) {
@@ -105,34 +80,6 @@ export function checkSingleFile(cfg, analysis, { applyWaivers = true } = {}) {
   }
 
   return violations;
-}
-
-export function findCycles(adjacency, maxLength = 4) {
-  const nodes = Object.keys(adjacency).sort();
-  const seenCycles = new Set();
-  const cycles = [];
-
-  for (const start of nodes) {
-    const stack = [[start, [start]]];
-    while (stack.length > 0) {
-      const [curr, trail] = stack.pop();
-      for (const next of adjacency[curr] || []) {
-        if (next === start && trail.length >= 2) {
-          const minIdx = trail.reduce((best, val, idx) => (val < trail[best] ? idx : best), 0);
-          const rotated = [...trail.slice(minIdx), ...trail.slice(0, minIdx), trail[minIdx]];
-          const key = rotated.join(" -> ");
-          if (!seenCycles.has(key)) {
-            seenCycles.add(key);
-            cycles.push(rotated);
-          }
-        } else if (next > start && trail.length < maxLength && !trail.includes(next)) {
-          stack.push([next, [...trail, next]]);
-        }
-      }
-    }
-  }
-  cycles.sort((a, b) => a.length - b.length || a.join("->").localeCompare(b.join("->")));
-  return cycles;
 }
 
 export function computeNeighbors(cfg, targetAnalyses, tsAliases) {

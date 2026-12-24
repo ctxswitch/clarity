@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildVisualizationModel } from "./viz_model.mjs";
 
-const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const VIEWER_HTML_PATH = path.join(SKILL_DIR, "viewer", "index.html");
 
 function ensureClarityGitignore(clarityDir, entry) {

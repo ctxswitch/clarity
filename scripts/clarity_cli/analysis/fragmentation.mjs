@@ -38,10 +38,11 @@ function resolveSiblingTarget(resolvedPath, dirFiles) {
   return null;
 }
 
-function findLocalCycles(adjacency, maxLength = 4) {
+export function findCycles(adjacency, maxLength = 4) {
   const nodes = Object.keys(adjacency).sort();
-  const seen = new Set();
+  const seenCycles = new Set();
   const cycles = [];
+
   for (const start of nodes) {
     const stack = [[start, [start]]];
     while (stack.length > 0) {
@@ -51,9 +52,9 @@ function findLocalCycles(adjacency, maxLength = 4) {
           const minIdx = trail.reduce((best, val, idx) => (val < trail[best] ? idx : best), 0);
           const rotated = [...trail.slice(minIdx), ...trail.slice(0, minIdx), trail[minIdx]];
           const key = rotated.join(" -> ");
-          if (!seen.has(key)) {
-            seen.add(key);
-            cycles.push(key);
+          if (!seenCycles.has(key)) {
+            seenCycles.add(key);
+            cycles.push(rotated);
           }
         } else if (next > start && trail.length < maxLength && !trail.includes(next)) {
           stack.push([next, [...trail, next]]);
@@ -61,7 +62,8 @@ function findLocalCycles(adjacency, maxLength = 4) {
       }
     }
   }
-  return cycles.sort();
+  cycles.sort((a, b) => a.length - b.length || a.join("->").localeCompare(b.join("->")));
+  return cycles;
 }
 
 export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
@@ -108,7 +110,7 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
       }
     }
     for (const k of Object.keys(adjacency)) adjacency[k].sort();
-    const siblingCycles = findLocalCycles(adjacency, 4);
+    const siblingCycles = findCycles(adjacency, 4).map((c) => c.join(" -> ")).sort();
 
     const implFiles = new Map();
     for (const a of dirFiles) {

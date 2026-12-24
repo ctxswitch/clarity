@@ -3,26 +3,28 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyzeFile } from "../clarity_cli/analyzers.mjs";
-import { findCycles, runCheck } from "../clarity_cli/checker.mjs";
-import { globMatch, loadBoundaries } from "../clarity_cli/config.mjs";
-import { runDiscover } from "../clarity_cli/discover.mjs";
-import { runDoctor } from "../clarity_cli/doctor.mjs";
+import { analyzeFile } from "../clarity_cli/analysis/analyzers.mjs";
+import { runCheck } from "../clarity_cli/analysis/checker.mjs";
+import { findCycles } from "../clarity_cli/analysis/fragmentation.mjs";
+import { globMatch, loadBoundaries } from "../clarity_cli/core/config.mjs";
+import { runDiscover } from "../clarity_cli/analysis/discover.mjs";
+import { runDoctor } from "../clarity_cli/analysis/doctor.mjs";
 import {
   addFindings,
   appendWaiver,
   initLedger,
   listFindings,
   updateFinding,
-} from "../clarity_cli/ledger.mjs";
-import { computeScore } from "../clarity_cli/scoring.mjs";
-import { buildVisualizationModel } from "../clarity_cli/viz_model.mjs";
-import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz.mjs";
-import { createVisualizeServer } from "../clarity_cli/viz_server.mjs";
-import { evaluateHook } from "../clarity_cli/hook_run.mjs";
-import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../clarity_cli/hooks.mjs";
-import { installSkill, linkSkill, uninstallSkill } from "../clarity_cli/install.mjs";
+} from "../clarity_cli/core/ledger.mjs";
+import { computeScore } from "../clarity_cli/core/scoring.mjs";
+import { buildVisualizationModel } from "../clarity_cli/viz/viz_model.mjs";
+import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz/viz.mjs";
+import { createVisualizeServer } from "../clarity_cli/viz/viz_server.mjs";
+import { evaluateHook } from "../clarity_cli/hooks/hook_run.mjs";
+import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../clarity_cli/hooks/hooks.mjs";
+import { installSkill, linkSkill, readSkillVersion, uninstallSkill, updateSkill } from "../clarity_cli/hooks/install.mjs";
 import "../../viewer/layout.js";
+import "../../viewer/graph_model.js";
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clarity-test-"));
@@ -718,5 +720,199 @@ test("installSkill, linkSkill, and uninstallSkill manage project and global prov
     const linkRes = linkSkill({ projectRoot, sourcePath: "vendor/clarity", providers: ["antigravity", "cursor"] });
     assert.equal(linkRes.linked.length, 2);
     assert.equal(fs.lstatSync(path.join(projectRoot, ".cursor/skills/clarity")).isSymbolicLink(), true);
+  });
+});
+
+test("forbid_imports component rules avoid substring false positives and doctor honors tsconfig aliases", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      "tsconfig.json",
+      JSON.stringify({ compilerOptions: { paths: { "@/*": ["src/*"] } } }),
+    );
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "app", paths: ["src/app/**"], forbid_imports: ["viewer", "db"] },
+          { name: "viewer", paths: ["src/viewer/**"] },
+          { name: "db", paths: ["src/db/**"] },
+        ],
+        waivers: [
+          {
+            id: "W1",
+            rule: "forbid_imports",
+            target: "src/app/legacy.ts",
+            match: "@/db/client",
+            reason: "Legacy migration bridge",
+          },
+        ],
+      }),
+    );
+    writeFile(root, "src/viewer/index.ts", "export const v = 1;\n");
+    writeFile(root, "src/db/client.ts", "export const query = () => 1;\n");
+    writeFile(root, "src/app/viewer_helper.ts", "export const fmt = () => 'ok';\n");
+    writeFile(
+      root,
+      "src/app/main.ts",
+      'import { fmt } from "./viewer_helper";\nimport * as viewerPkg from "some-viewer-lib";\nexport function run() { return fmt() + String(viewerPkg); }\n',
+    );
+    writeFile(root, "src/app/legacy.ts", 'import { query } from "@/db/client";\nexport const x = query();\n');
+
+    const cfg = loadBoundaries(root);
+    const checkRes = runCheck(cfg, { scanAll: true });
+    assert.equal(checkRes.violations.length, 0);
+    assert.equal(checkRes.waived_violations.length, 1);
+
+    const docRes = runDoctor(cfg);
+    assert.equal(docRes.healthy, true);
+    assert.equal(docRes.issues.length, 0);
+  });
+});
+
+test("symbol extractor preserves function bodies with default or destructured object parameters", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [{ name: "core", paths: ["src/**"] }],
+      }),
+    );
+    writeFile(root, "src/helper.mjs", "export function computeThing(x) {\n  return x + 1;\n}\n");
+    writeFile(
+      root,
+      "src/main.mjs",
+      [
+        'import { computeThing } from "./helper.mjs";',
+        "export function runEntry(cfg, opts = {}) {",
+        "  const val = computeThing(opts.n || 1);",
+        "  return val;",
+        "}",
+        "export function runDestructured({ a = 1 } = {}) {",
+        "  return runEntry(null, { n: a });",
+        "}",
+        "export const runArrow = x => {",
+        "  const v = computeThing(x);",
+        "  return v * 2;",
+        "};",
+        "export const runArrowOpts = ({ n = 2 } = {}) => {",
+        "  return runArrow(n);",
+        "};",
+      ].join("\n"),
+    );
+
+    const cfg = loadBoundaries(root);
+    const model = buildVisualizationModel(cfg, { scanAll: true });
+    const byName = new Map(model.symbols.map((s) => [s[2], s]));
+    assert.equal(byName.get("runEntry")[5], 2);
+    assert.equal(byName.get("runEntry")[6], 5);
+    assert.equal(byName.get("runDestructured")[5], 6);
+    assert.equal(byName.get("runDestructured")[6], 8);
+    assert.equal(byName.get("runArrow")[5], 9);
+    assert.equal(byName.get("runArrow")[6], 12);
+    assert.equal(byName.get("runArrowOpts")[5], 13);
+    assert.equal(byName.get("runArrowOpts")[6], 15);
+
+    const idToName = new Map(model.symbols.map((s) => [s[0], s[2]]));
+    const edgeNames = model.call_edges.map(([u, v]) => `${idToName.get(u)}->${idToName.get(v)}`).sort();
+    assert.deepEqual(edgeNames, [
+      "runArrow->computeThing",
+      "runArrowOpts->runArrow",
+      "runDestructured->runEntry",
+      "runEntry->computeThing",
+    ]);
+
+    // Pure viewer/graph_model.js projection & view persistence work directly in Node
+    const idx = globalThis.ClarityGraphModel.indexModel(model);
+    const l1 = globalThis.ClarityGraphModel.buildGraphForView(model, idx, { level: "components" });
+    assert.equal(l1.nodes.length, 1);
+    const mainFileId = idx.fileIdByPath.get("src/main.mjs");
+    const l3 = globalThis.ClarityGraphModel.buildGraphForView(model, idx, { level: "file", fileId: mainFileId });
+    assert.equal(l3.nodes.some((n) => n.label === "runEntry"), true);
+    const persisted = globalThis.ClarityGraphModel.describeViewForPersist(model, idx, {
+      level: "callpath",
+      symId: byName.get("runEntry")[0],
+      depth: 2,
+    });
+    const restored = globalThis.ClarityGraphModel.resolvePersistedView(model, idx, persisted);
+    assert.equal(restored.level, "callpath");
+    assert.equal(restored.symId, byName.get("runEntry")[0]);
+  });
+});
+
+test("updateSkill refreshes project and global installs, cleans stale files, preserves symlinks, and skips external links", () => {
+  withTempDir((root) => {
+    const projectRoot = path.join(root, "proj");
+    const homeDir = path.join(root, "home");
+    const vendorRepo = path.join(root, "vendor/clarity");
+    fs.mkdirSync(path.join(projectRoot, ".agents"), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, ".claude"), { recursive: true });
+    fs.mkdirSync(path.join(projectRoot, ".cursor"), { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+    writeFile(
+      projectRoot,
+      ".clarity/boundaries.json",
+      JSON.stringify({ schema: 1, components: [{ name: "core", paths: ["src/**"] }] }),
+    );
+    writeFile(vendorRepo, "SKILL.md", "---\nname: clarity\nversion: 0.0.1\n---\n");
+
+    // Project install with antigravity (canonical copy) + claude (symlink) + hooks on
+    installSkill({
+      projectRoot,
+      homeDir,
+      scope: "project",
+      providers: ["antigravity", "claude"],
+      withHooks: true,
+    });
+    // Simulate older version + stale flat file left behind from an older layout
+    const projSkillDir = path.join(projectRoot, ".agents/skills/clarity");
+    fs.writeFileSync(path.join(projSkillDir, "SKILL.md"), "---\nname: clarity\nversion: 0.0.9\n---\n", "utf8");
+    fs.writeFileSync(path.join(projSkillDir, "scripts/clarity_cli/legacy_flat.mjs"), "export {};\n", "utf8");
+
+    // External submodule link for cursor should be skipped, never overwritten
+    linkSkill({ projectRoot, sourcePath: vendorRepo, providers: ["cursor"] });
+
+    // Global install for gemini
+    installSkill({ projectRoot, homeDir, scope: "global", providers: ["gemini"] });
+
+    const res = updateSkill({ projectRoot, homeDir });
+    const expectedVersion = readSkillVersion(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../.."));
+    assert.equal(res.version, expectedVersion);
+
+    // Project canonical dir updated, stale file removed, dev-only files excluded
+    assert.equal(readSkillVersion(projSkillDir), expectedVersion);
+    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/clarity_cli/legacy_flat.mjs")), false);
+    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/preview-docs.mjs")), false);
+    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/tests")), false);
+
+    // Claude symlink preserved and recognized as following canonical
+    assert.equal(fs.lstatSync(path.join(projectRoot, ".claude/skills/clarity")).isSymbolicLink(), true);
+    const agEntry = res.updated.find((u) => u.scope === "project" && u.provider === "antigravity");
+    assert.equal(agEntry.from_version, "0.0.9");
+    assert.equal(agEntry.to_version, expectedVersion);
+    assert.equal(
+      res.updated.some((u) => u.scope === "project" && u.provider === "claude" && u.mode === "symlink"),
+      true,
+    );
+
+    // Global gemini install updated too
+    assert.equal(
+      res.updated.some((u) => u.scope === "global" && u.provider === "gemini" && u.mode === "updated"),
+      true,
+    );
+
+    // External vendor link skipped and untouched
+    assert.equal(res.skipped.some((s) => s.provider === "cursor"), true);
+    assert.equal(readSkillVersion(vendorRepo), "0.0.1");
+
+    // Wired hooks refreshed without wiring unwired harnesses
+    assert.deepEqual(
+      res.hooks.installed.map((h) => h.harness).sort(),
+      ["antigravity", "claude"],
+    );
   });
 });

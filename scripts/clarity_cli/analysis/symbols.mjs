@@ -5,9 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-
-const RUST_CFG_TEST_RE = /#\[\s*cfg\s*\([^)]*\btest\b[^)]*\)\s*\]/;
-const RUST_STR_OR_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/.*/g;
+import { rustTestLineMask, splitLines, stripLeadingGenerics } from "./analyzers_rust.mjs";
 
 // Generic/ubiquitous call names excluded from heuristic cross-file name fallback
 const COMMON_NAMES = new Set([
@@ -23,58 +21,10 @@ const COMMON_NAMES = new Set([
   "vec", "assert", "assert_eq", "assert_ne", "debug", "info", "warn", "error", "trace",
 ]);
 
-function splitLines(text) {
-  if (!text) return [];
-  const lines = text.split(/\r?\n/);
-  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
-  return lines;
-}
-
-function rustTestMask(lines) {
-  const mask = new Array(lines.length).fill(false);
-  let pendingCfg = false;
-  let depth = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    const cleaned = lines[i].replace(RUST_STR_OR_COMMENT_RE, "");
-    const opens = (cleaned.match(/\{/g) || []).length;
-    const closes = (cleaned.match(/\}/g) || []).length;
-    if (depth > 0) {
-      mask[i] = true;
-      depth = Math.max(0, depth + opens - closes);
-      continue;
-    }
-    if (RUST_CFG_TEST_RE.test(cleaned)) pendingCfg = true;
-    if (pendingCfg) {
-      mask[i] = true;
-      if (opens > 0) {
-        depth = Math.max(0, opens - closes);
-        pendingCfg = false;
-      } else if (cleaned.includes(";") && !cleaned.trimStart().startsWith("#[")) {
-        pendingCfg = false;
-      }
-    }
-  }
-  return mask;
-}
-
 function stripStringsAndCommentsC(line) {
   return line
     .replace(/\/\/.*/g, "")
     .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""');
-}
-
-function stripLeadingGenerics(str) {
-  let s = str.trimStart();
-  if (!s.startsWith("<")) return s;
-  let depth = 0;
-  for (let i = 0; i < s.length; i += 1) {
-    if (s[i] === "<") depth += 1;
-    else if (s[i] === ">") {
-      depth -= 1;
-      if (depth === 0) return s.slice(i + 1).trimStart();
-    }
-  }
-  return s;
 }
 
 function extractCallsFromBody(bodyLines, language) {
@@ -97,27 +47,53 @@ function extractCallsFromBody(bodyLines, language) {
   return [...calls];
 }
 
-function findBraceEnd(lines, startIdx) {
+function findBraceEnd(lines, startIdx, { skipParens = false, afterArrow = false } = {}) {
   let depth = 0;
+  let parenDepth = 0;
   let sawOpen = false;
+  let sawParams = !skipParens;
+  let sawArrow = !afterArrow;
+
   for (let i = startIdx; i < lines.length; i += 1) {
     const cleaned = stripStringsAndCommentsC(lines[i]);
-    for (const ch of cleaned) {
+    for (let j = 0; j < cleaned.length; j += 1) {
+      const ch = cleaned[j];
+      if (!sawOpen) {
+        if (ch === "(") {
+          parenDepth += 1;
+          sawParams = true;
+          continue;
+        }
+        if (ch === ")" && parenDepth > 0) {
+          parenDepth -= 1;
+          continue;
+        }
+        if (parenDepth > 0) continue;
+        if (!sawArrow) {
+          if (ch === "=" && cleaned[j + 1] === ">") {
+            sawArrow = true;
+            j += 1;
+          }
+          continue;
+        }
+      }
       if (ch === "{") {
+        if (!sawOpen && !sawParams && skipParens) continue;
         depth += 1;
         sawOpen = true;
       } else if (ch === "}") {
+        if (!sawOpen) continue;
         depth -= 1;
-        if (sawOpen && depth <= 0) return i;
+        if (depth <= 0) return i;
       }
     }
-    if (!sawOpen && cleaned.includes(";")) return i;
+    if (!sawOpen && sawArrow && parenDepth === 0 && cleaned.includes(";")) return i;
   }
   return Math.min(startIdx + 1, lines.length - 1);
 }
 
 function extractRustSymbols(lines) {
-  const mask = rustTestMask(lines);
+  const mask = rustTestLineMask(lines);
   const symbols = [];
   const implStack = [];
   let braceDepth = 0;
@@ -148,7 +124,7 @@ function extractRustSymbols(lines) {
       /^\s*(pub(?:\([^)]*\))?\s+)?(?:default\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/,
     );
     if (fnMatch) {
-      const endIdx = findBraceEnd(lines, i);
+      const endIdx = findBraceEnd(lines, i, { skipParens: true });
       const vis = fnMatch[1] ? fnMatch[1].trim() : "priv";
       const sig = raw.trim().replace(/\s*\{\s*$/, "").slice(0, 140);
       symbols.push({
@@ -192,7 +168,7 @@ function extractTsSymbols(lines) {
     const raw = lines[i];
     const fnDecl = raw.match(/^\s*(export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
     if (fnDecl) {
-      const endIdx = findBraceEnd(lines, i);
+      const endIdx = findBraceEnd(lines, i, { skipParens: true });
       const name = fnDecl[2];
       symbols.push({
         name,
@@ -211,7 +187,7 @@ function extractTsSymbols(lines) {
       /^\s*(export\s+)?const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=]+)?=>/,
     );
     if (constFn) {
-      const endIdx = findBraceEnd(lines, i);
+      const endIdx = findBraceEnd(lines, i, { afterArrow: true });
       const name = constFn[2];
       symbols.push({
         name,
@@ -250,7 +226,7 @@ function extractGoSymbols(lines) {
     const raw = lines[i];
     const fnMatch = raw.match(/^\s*func\s+(?:\([^)]*\*?([A-Za-z_][A-Za-z0-9_]*)\)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
     if (fnMatch) {
-      const endIdx = findBraceEnd(lines, i);
+      const endIdx = findBraceEnd(lines, i, { skipParens: true });
       const parent = fnMatch[1] || "";
       const name = fnMatch[2];
       symbols.push({

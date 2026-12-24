@@ -5,26 +5,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeFile, isSupportedFile, loadTsconfigAliases } from "./analyzers.mjs";
-import { checkSingleFile, runCheck } from "./checker.mjs";
-import { loadBoundaries, normalizeRelPath } from "./config.mjs";
-
-function readStdinText() {
-  try {
-    return fs.readFileSync(0, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-function parsePayload(raw) {
-  if (!raw || !raw.trim()) return {};
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return {};
-  }
-}
+import { analyzeFile, isSupportedFile, loadTsconfigAliases } from "../analysis/analyzers.mjs";
+import { checkSingleFile, runCheck } from "../analysis/checker.mjs";
+import { loadBoundaries, normalizeRelPath } from "../core/config.mjs";
 
 function extractEditedPath(payload) {
   const candidates = [
@@ -152,18 +135,4 @@ export function evaluateHook(harness, event, payload, { configPath = null } = {}
   }
 
   return {};
-}
-
-export function runHookCommand(argv) {
-  const harness = (argv[0] || "").toLowerCase();
-  const event = (argv[1] || "post-edit").toLowerCase();
-  const payload = parsePayload(readStdinText());
-  try {
-    const response = evaluateHook(harness, event, payload);
-    process.stdout.write(`${JSON.stringify(response)}\n`);
-  } catch {
-    // Hooks always fail open so a broken config never blocks editing
-    process.stdout.write("{}\n");
-  }
-  return 0;
 }

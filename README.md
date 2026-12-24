@@ -13,7 +13,7 @@ Clarity helps teams define and enforce component boundaries, keep module structu
 From your project root:
 
 ```bash
-npx github:ctxswitch/clarity install
+npx @ctxswitch/clarity install
 ```
 
 Follow the prompts to choose project or global scope, select your coding agents (auto-detected by default), and optionally enable boundary hooks. Reload your coding agent once finished.
@@ -22,10 +22,17 @@ Follow the prompts to choose project or global scope, select your coding agents 
 
 ```bash
 # Project install for specific providers (with boundary hooks)
-npx github:ctxswitch/clarity install -y --providers=antigravity,claude,codex --scope=project --hooks
+npx @ctxswitch/clarity install -y --providers=antigravity,claude,codex --scope=project --hooks
 
 # Global install across all detected providers
-npx github:ctxswitch/clarity install -y --providers=all --scope=global
+npx @ctxswitch/clarity install -y --providers=all --scope=global
+```
+
+### Updating
+
+```bash
+# Refresh all installed project and global copies without touching .clarity/
+npx @ctxswitch/clarity@latest update
 ```
 
 ### Agent Skills CLI
@@ -95,16 +102,16 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
 | **Design** | `blueprint [feature]` | Produce a no-code Seam Blueprint defining ownership, abstractions, and dependencies before coding |
 | **Evaluate** | `review [diff]` | Isolated diff gate catching both code-health and structural regressions between changes |
-| | `audit [<target> \| --all]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability, and config health |
-| | `dissect [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
-| | `visualize [<target> \| --all]` | Launch the local interactive architecture and call-path viewer |
+| | `audit [target]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability, and config health |
+| | `dissect [target]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
+| | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `fix [IDs \| all]` | Resolve open tracked findings with a behavior-preservation verification gate |
 | | `decouple [target]` | Split mixed-concern modules and move misplaced code to its rightful owner |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and micro-file stubs into cohesive files |
 | | `simplify [target]` | Strip unnecessary abstractions, wrappers, and dead weight while preserving exact behavior |
 | | `extract [target]` | Consolidate duplicated logic into one clean shared seam and migrate all callers |
 | | `polish [target]` | Improve naming, types, happy-path readability, comment accuracy, and error diagnosability |
-| | `waive <ID> --reason "..."` | Record a scoped, user-confirmed exception |
+| | `waive <ID> "<reason>"` | Record a scoped, user-confirmed exception |
 
 ## Supported Languages
 

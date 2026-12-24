@@ -1,5 +1,6 @@
 ---
 name: clarity
+version: 0.1.0
 description: >-
   Stateful seam, boundary, and code-clarity skill for new changes and existing
   codebases. Use when the user asks for a clarity review, seam review, codebase
@@ -32,20 +33,20 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 | | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
 | **Design** | `blueprint [feature]` | No-code Seam Blueprint before coding (ownership, placement, earned abstractions) | [reference/blueprint.md](reference/blueprint.md) |
 | **Evaluate** | `review [diff]` | Diff gate catching both code-health and structural defects between changes (fresh sub-agent + ledger) | [reference/review.md](reference/review.md) |
-| | `audit [<target> \| --all]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability & config health | [reference/audit.md](reference/audit.md) |
-| | `dissect [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency graph, cycles & splits | [reference/dissect.md](reference/dissect.md) |
-| | `visualize [<target> \| --all]` | Local interactive architecture viewer: drill down from components → files → functional call paths | [reference/visualize.md](reference/visualize.md) |
+| | `audit [target]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability & config health | [reference/audit.md](reference/audit.md) |
+| | `dissect [target]` | Structural & architectural teardown: ownership boundaries, seams, dependency graph, cycles & splits | [reference/dissect.md](reference/dissect.md) |
+| | `visualize [target]` | Local interactive architecture viewer: drill down from components → files → functional call paths | [reference/visualize.md](reference/visualize.md) |
 | **Act** | `fix [IDs \| all]` | Resolve confirmed open findings in `.clarity/ledger.json` with behavior-preservation gate | [reference/fix.md](reference/fix.md) |
 | | `decouple [target]` | Decompose mixed-concern modules and move misplaced code to its rightful owner | [reference/decouple.md](reference/decouple.md) |
 | | `defrag [target]` | Merge over-split sibling files, sibling cycles, and re-export stubs into cohesive files | [reference/defrag.md](reference/defrag.md) |
 | | `simplify [target]` | Ruthless simplification & deletion pass (strip over-engineering, keep exact behavior) | [reference/simplify.md](reference/simplify.md) |
 | | `extract [target]` | Consolidate repeated logic into a clean shared seam and migrate all callers | [reference/extract.md](reference/extract.md) |
 | | `polish [target]` | Human readability & incident diagnosability pass (naming, types, happy path, comment cleanup, errors) | [reference/polish.md](reference/polish.md) |
-| | `waive <ID> --reason "..."` | Record a narrow, user-confirmed exception in `.clarity/boundaries.json` | [reference/waive.md](reference/waive.md) |
+| | `waive <ID> "<reason>"` | Record a narrow, user-confirmed exception in `.clarity/boundaries.json` | [reference/waive.md](reference/waive.md) |
 
 ## Routing
 
-- **No argument:** inspect the `clarity context` output and recommend the single highest-value next action (`init` if no `.clarity/boundaries.json`, `review diff` if branch/uncommitted changes exist, `fix` if open `P0`/`P1` findings exist, or `audit --all` on an established repo with no open findings). Never auto-run a command without asking.
+- **No argument:** inspect the `clarity context` output and recommend the single highest-value next action (`init` if no `.clarity/boundaries.json`, `review diff` if branch/uncommitted changes exist, `fix` if open `P0`/`P1` findings exist, or `audit` on an established repo with no open findings). Never auto-run a command without asking.
 - **Explicit or implied command:** load its playbook from `reference/` and follow it strictly.
 - **Missing `.clarity/boundaries.json`:** offer `init` first so ownership rules are explicit. For a quick one-off `review` or `dissect`, proceed using inferred structure if the user prefers and note that deterministic boundary checks were skipped.
 

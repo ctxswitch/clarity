@@ -12,7 +12,7 @@ const RUST_MOD_RE = /\b(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s
 const RUST_EXTERN_RE = /\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const RUST_IMPL_RE = /^\s*(?:unsafe\s+)?impl\b([^{;]+)\{/gm;
 
-function stripLeadingGenerics(str) {
+export function stripLeadingGenerics(str) {
   let s = str.trimStart();
   if (!s.startsWith("<")) return s;
   let depth = 0;
@@ -40,14 +40,14 @@ function extractInherentImpls(joinedCode) {
   return [...names].sort();
 }
 
-function splitLines(text) {
+export function splitLines(text) {
   if (!text) return [];
   const lines = text.split(/\r?\n/);
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   return lines;
 }
 
-function lineNumberAt(text, offset) {
+export function lineNumberAt(text, offset) {
   let line = 1;
   for (let i = 0; i < offset; i += 1) {
     if (text.charCodeAt(i) === 10) line += 1;
@@ -60,7 +60,7 @@ function isRustTestFile(norm) {
   return parts.slice(0, -1).includes("tests") || norm.endsWith("_test.rs");
 }
 
-function rustTestLineMask(lines) {
+export function rustTestLineMask(lines) {
   const mask = new Array(lines.length).fill(false);
   let pendingCfg = false;
   let braceDepth = 0;

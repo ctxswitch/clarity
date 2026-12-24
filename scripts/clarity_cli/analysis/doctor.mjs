@@ -4,10 +4,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeFile } from "./analyzers.mjs";
-import { checkSingleFile, walkRepoFiles } from "./checker.mjs";
-import { globMatch } from "./config.mjs";
-import { listFindings, stripLineRef } from "./ledger.mjs";
+import { analyzeFile, loadTsconfigAliases } from "./analyzers.mjs";
+import { checkSingleFile } from "./checker.mjs";
+import { globMatch } from "../core/config.mjs";
+import { walkRepoFiles } from "./files.mjs";
+import { listFindings, stripLineRef } from "../core/ledger.mjs";
 
 export function runDoctor(cfg) {
   const issues = [];
@@ -71,10 +72,11 @@ export function runDoctor(cfg) {
   }
 
   // 2. Unowned directories (grouped to top 2 path segments so output stays concise)
+  const tsAliases = loadTsconfigAliases(cfg.repoRoot);
   const unownedByDir = new Map();
   const rawViolations = [];
   for (const rel of allFiles) {
-    const analysis = analyzeFile(cfg.repoRoot, rel);
+    const analysis = analyzeFile(cfg.repoRoot, rel, tsAliases);
     if (!analysis || analysis.isTestFile) continue;
     if (!cfg.ownerFor(rel)) {
       const parts = rel.split("/");

@@ -6,34 +6,12 @@
  */
 
 import path from "node:path";
-import { analyzeFile, loadTsconfigAliases } from "./analyzers.mjs";
-import { checkSingleFile, findCycles, resolveImportTargetComponent } from "./checker.mjs";
-import { collectTargetFiles } from "./files.mjs";
-import { detectFragmentation } from "./fragmentation.mjs";
-import { listFindings } from "./ledger.mjs";
-import { extractFileSymbols, resolveCallEdges } from "./symbols.mjs";
-
-function candidatePaths(resolvedPath) {
-  const parts = resolvedPath.split("/");
-  const out = [
-    resolvedPath,
-    `${resolvedPath}.rs`,
-    `${resolvedPath}/mod.rs`,
-    `${resolvedPath}.ts`,
-    `${resolvedPath}.tsx`,
-    `${resolvedPath}.js`,
-    `${resolvedPath}.jsx`,
-    `${resolvedPath}.py`,
-    `${resolvedPath}/index.ts`,
-    `${resolvedPath}/index.tsx`,
-    `${resolvedPath}/__init__.py`,
-  ];
-  if (parts.length > 2) {
-    const parent = parts.slice(0, -1).join("/");
-    out.push(`${parent}.rs`, `${parent}/mod.rs`);
-  }
-  return out;
-}
+import { analyzeFile, loadTsconfigAliases } from "../analysis/analyzers.mjs";
+import { checkSingleFile, resolveImportTargetComponent } from "../analysis/checker.mjs";
+import { collectTargetFiles, relativeCandidates } from "../analysis/files.mjs";
+import { detectFragmentation, findCycles } from "../analysis/fragmentation.mjs";
+import { listFindings } from "../core/ledger.mjs";
+import { extractFileSymbols, resolveCallEdges } from "../analysis/symbols.mjs";
 
 export function buildVisualizationModel(cfg, opts = {}) {
   const { files: targetPaths, scope } = collectTargetFiles(cfg, {
@@ -140,7 +118,7 @@ export function buildVisualizationModel(cfg, opts = {}) {
       const isForbiddenLine = vLines.has(imp.line);
       let targetFid = null;
       if (imp.resolvedPath) {
-        for (const cand of candidatePaths(imp.resolvedPath)) {
+        for (const cand of relativeCandidates(imp.resolvedPath)) {
           if (fileIndexByPath.has(cand)) {
             targetFid = fileIndexByPath.get(cand);
             break;

@@ -7,8 +7,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { updateBoundariesConfig, writeJsonAtomic } from "../core/config.mjs";
 
-const CLARITY_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "clarity");
+const CLARITY_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..", "clarity");
 const CLARITY_MARKER = "clarity hook ";
 const GIT_START = "# clarity-hook-start";
 const GIT_END = "# clarity-hook-end";
@@ -43,13 +44,6 @@ function readJsonSafe(filePath) {
   } catch (err) {
     return { exists: true, valid: false, error: err.message, data: null };
   }
-}
-
-function writeJsonAtomic(filePath, data) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  fs.renameSync(tmp, filePath);
 }
 
 function isClarityCmd(cmd) {
@@ -269,15 +263,14 @@ function harnessSpec(repoRoot, name) {
 }
 
 function setConfigHooksEnabled(cfg, enabled) {
-  if (!cfg.exists) return false;
-  const raw = JSON.parse(fs.readFileSync(cfg.configPath, "utf8"));
-  if (enabled === null) {
-    delete raw.hooks;
-  } else {
-    raw.hooks = { ...(raw.hooks || {}), enabled: Boolean(enabled) };
-  }
-  writeJsonAtomic(cfg.configPath, raw);
-  return true;
+  const updated = updateBoundariesConfig(cfg, (raw) => {
+    if (enabled === null) {
+      delete raw.hooks;
+    } else {
+      raw.hooks = { ...(raw.hooks || {}), enabled: Boolean(enabled) };
+    }
+  });
+  return Boolean(updated);
 }
 
 function gitHookStatus(repoRoot) {

@@ -308,7 +308,7 @@
           <div><dt>P0 Violations</dt><dd>Unwaived imports crossing forbidden component boundaries</dd></div>
           <div><dt>Cycles</dt><dd>Circular dependencies between components or sibling files</dd></div>
           <div><dt>Fragmentation</dt><dd>Directories flagged for over-splitting or micro-file sprawl</dd></div>
-          <div><dt>Ledger Findings</dt><dd>Open architectural findings tracked in <code>.clarity/ledger.jsonl</code></dd></div>
+          <div><dt>Ledger Findings</dt><dd>Open architectural findings tracked in <code>.clarity/ledger.json</code></dd></div>
           <div><dt>Flow T→B / L→R</dt><dd>Switch layered layout direction between vertical and horizontal</dd></div>
           <div><dt>Hops (Level 4)</dt><dd>Caller and callee BFS depth around the focused function</dd></div>
         </dl>
@@ -318,6 +318,8 @@
 </div>
 
 <script src="./layout.js"></script>
+<script src="./graph_model.js"></script>
+<script src="./renderer.js"></script>
 <script src="./inspector.js"></script>
 <script src="./app.js"></script>
 </body>

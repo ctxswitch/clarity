@@ -1,5 +1,289 @@
 {
   "schema": 1,
-  "next_id": 1,
-  "findings": []
+  "next_id": 10,
+  "findings": [
+    {
+      "id": "C1",
+      "status": "fixed",
+      "severity": "P0",
+      "category": "ownership",
+      "component": "cli-hooks",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/hooks.mjs:46-51",
+        "scripts/clarity_cli/hooks.mjs:250-259",
+        "scripts/clarity_cli/ledger.mjs:43-48",
+        "scripts/clarity_cli/ledger.mjs:224-261",
+        "scripts/clarity_cli/config.mjs:92-104"
+      ],
+      "title": "Cross-component split writer mutating .clarity/boundaries.json outside cli-core",
+      "why": "cli-core (config.mjs) owns boundary config loading and persistence, yet exports no write API. cli-hooks (hooks.mjs:250-259, setConfigHooksEnabled) reaches directly into cfg.configPath, parses .clarity/boundaries.json, mutates raw.hooks, and overwrites it using a duplicated writeJsonAtomic helper without importing config.mjs. Inside cli-core, ledger.mjs:224-261 (appendWaiver) separately parses and rewrites .clarity/boundaries.json with another copy of writeJsonAtomic.",
+      "fix": "Make scripts/clarity_cli/config.mjs the single authoritative owner for reading and writing .clarity/boundaries.json by exporting writeJsonAtomic and updateBoundariesConfig(cfg, mutator). Delegate hooks.mjs (setConfigHooksEnabled) and ledger.mjs (appendWaiver) to config.mjs, deleting the duplicated writeJsonAtomic helpers.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/config.mjs": "sha256:bea3ffbee8363ebc",
+        "scripts/clarity_cli/hooks.mjs": "sha256:8a26aae0d0f2563c",
+        "scripts/clarity_cli/ledger.mjs": "sha256:668fc5b3e4a3c689"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:53:19Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:53:19Z",
+          "text": "Consolidated boundaries.json updates and writeJsonAtomic into config.mjs"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "status": "fixed",
+      "severity": "P1",
+      "category": "ownership",
+      "component": "cli-hooks",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/install.mjs:233-300",
+        "scripts/clarity_cli/hook_run.mjs:156-169",
+        "scripts/clarity_cli/viz_server.mjs:121-152",
+        "scripts/clarity_cli/cli.mjs:465-492"
+      ],
+      "title": "CLI I/O, interactive prompts, and signal wiring leaked into cli-hooks and cli-viz",
+      "why": "cli-entry owns CLI argument parsing, output formatting, and subcommand dispatch, while cli-hooks and cli-viz both list 'CLI entrypoint wiring' in must_not_know. Yet install.mjs:233-300 (runInstallCli) owns TTY readline prompts and console formatting, hook_run.mjs:156-169 (runHookCommand) parses argv and reads/writes stdin/stdout directly, and viz_server.mjs:121-152 (startVisualizeServer) owns console status output and SIGINT/SIGTERM lifecycle wiring.",
+      "fix": "Move CLI prompt/argv/stdin/stdout/signal orchestration from runInstallCli, runHookCommand, and startVisualizeServer into scripts/clarity_cli/cli.mjs, leaving install.mjs, hook_run.mjs, and viz_server.mjs as pure library seams.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/cli.mjs": "sha256:5441e93685fc247a",
+        "scripts/clarity_cli/hook_run.mjs": "sha256:77c781fdeb1e24c2",
+        "scripts/clarity_cli/install.mjs": "sha256:773fd9e57c9bfd6b",
+        "scripts/clarity_cli/viz_server.mjs": "sha256:1b9edacb61751dd8"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:56:06Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:56:06Z",
+          "text": "Moved CLI prompts, stdin/stdout, and signal shutdown into cli.mjs"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "status": "fixed",
+      "severity": "P1",
+      "category": "maintainability",
+      "component": "viewer",
+      "rule": "",
+      "files": [
+        "viewer/app.js:15-37",
+        "viewer/app.js:358-650",
+        "viewer/app.js:735-1102",
+        "viewer/index.html:284"
+      ],
+      "title": "Mixed-concern monolith in viewer/app.js fusing 6 subsystems inside one 1,655-LOC closure",
+      "why": "viewer/app.js mixes six unrelated responsibilities inside one IIFE sharing 35+ DOM handles and mutable state: model indexing, 4-level graph projection/BFS call-path traversal, SVG rendering/drag/highlighting (drawSvg + applyHighlight), URL-hash/theme persistence, toolbar/modal/keyboard wiring, and HTTP/file:// bootstrap. Pure graph projection cannot be unit-tested in Node, and viewer/index.html:284 also cites a stale filename (.clarity/ledger.jsonl instead of .clarity/ledger.json).",
+      "fix": "Extract pure model indexing and 4-level graph builders into viewer/graph_model.js (window.ClarityGraphModel + CommonJS export for Node tests) and SVG drawing/drag/highlighting into viewer/renderer.js (window.ClarityRenderer), keeping viewer/app.js as the thin controller. Register both in viewer/index.html and scripts/clarity_cli/viz_server.mjs STATIC_FILES, and fix .clarity/ledger.jsonl -> .clarity/ledger.json in viewer/index.html.",
+      "behavior_risk": "medium",
+      "fingerprints": {
+        "viewer/app.js": "sha256:a3b1b3723c57bf1a",
+        "viewer/index.html": "sha256:edcde527f62e76db"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:58:21Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:58:21Z",
+          "text": "Decoupled viewer/app.js into viewer/graph_model.js, viewer/renderer.js, and thin viewer/app.js; fixed ledger.json typo"
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "status": "fixed",
+      "severity": "P1",
+      "category": "duplication",
+      "component": "cli-viz",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/checker.mjs:13-32",
+        "scripts/clarity_cli/viz_model.mjs:16-36",
+        "scripts/clarity_cli/checker.mjs:109-135",
+        "scripts/clarity_cli/fragmentation.mjs:40-62",
+        "scripts/clarity_cli/analyzers_rust.mjs:15-88",
+        "scripts/clarity_cli/symbols.mjs:27-82",
+        "scripts/clarity_cli/files.mjs:11-26",
+        "scripts/clarity_cli/discover.mjs:13-31",
+        "scripts/clarity_cli/analyzers.mjs:35-52"
+      ],
+      "title": "Duplicated path resolution, cycle detection, Rust syntax helpers, and skip-dir lists across cli-analysis and cli-viz",
+      "why": "Four core analysis primitives are copy-pasted and drifting: viz_model.mjs:16-36 (candidatePaths) duplicates checker.mjs:13-32 (relativeCandidates) verbatim and both omit .mjs/.cjs/.mts/.cts and /index.js//index.mjs; fragmentation.mjs:40-62 (findLocalCycles) duplicates checker.mjs:109-135 (findCycles); symbols.mjs:27-82 (splitLines, rustTestMask, stripLeadingGenerics) duplicates analyzers_rust.mjs/analyzers.mjs; and files.mjs, discover.mjs, and analyzers.mjs maintain three divergent SKIP_DIRS sets.",
+      "fix": "Export relativeCandidates (adding .mjs/.cjs/.mts/.cts and /index.js//index.mjs) and SKIP_DIRS from files.mjs; import findCycles from checker.mjs in fragmentation.mjs; and export rustTestLineMask, stripLeadingGenerics, and splitLines from analyzers_rust.mjs/analyzers.mjs for symbols.mjs.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/analyzers.mjs": "sha256:cff10df46c585fcd",
+        "scripts/clarity_cli/analyzers_rust.mjs": "sha256:417662880ed703d7",
+        "scripts/clarity_cli/checker.mjs": "sha256:ac71ee6413c842c3",
+        "scripts/clarity_cli/discover.mjs": "sha256:11a29e58cde5f02d",
+        "scripts/clarity_cli/files.mjs": "sha256:119e1450c61bc4b9",
+        "scripts/clarity_cli/fragmentation.mjs": "sha256:73e75f8eac39156c",
+        "scripts/clarity_cli/symbols.mjs": "sha256:fb9b398c194304bb",
+        "scripts/clarity_cli/viz_model.mjs": "sha256:2cb74893bc26fa96"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:55:11Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:55:11Z",
+          "text": "Consolidated relativeCandidates, SKIP_DIRS, findCycles, rustTestLineMask, stripLeadingGenerics, and splitLines"
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "status": "fixed",
+      "severity": "P1",
+      "category": "simplicity",
+      "component": "cli-analysis",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/checker.mjs:53-69",
+        "scripts/clarity_cli/doctor.mjs:71-83"
+      ],
+      "title": "importMatchesForbidden substring false-positive fallthrough and doctor.mjs dropping tsconfig aliases",
+      "why": "Two boundary-evaluation bugs exist: (1) checker.mjs:53-69 falls through to imp.specifier.includes(rule) even when rule names a declared component and imp resolved to a different allowed component, causing false-positive P0s whenever a filename or package contains a forbidden component name as a substring; (2) doctor.mjs:75 calls analyzeFile(cfg.repoRoot, rel) without loadTsconfigAliases(cfg.repoRoot), missing aliased TS imports and falsely flagging active forbid_imports waivers as unused_waiver.",
+      "fix": "In importMatchesForbidden, return false when targetComp exists and imp resolved to another component (or is a local relative import not owned by targetComp). In doctor.mjs, load tsAliases via loadTsconfigAliases(cfg.repoRoot) and pass them to analyzeFile.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/checker.mjs": "sha256:ac71ee6413c842c3",
+        "scripts/clarity_cli/doctor.mjs": "sha256:ccd5e321fd590a5e"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:54:16Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:54:16Z",
+          "text": "Fixed importMatchesForbidden component fallthrough and doctor tsconfig alias loading"
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "status": "fixed",
+      "severity": "P1",
+      "category": "simplicity",
+      "component": "cli-analysis",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/symbols.mjs:96-114",
+        "scripts/clarity_cli/symbols.mjs:176-218"
+      ],
+      "title": "findBraceEnd terminates on default/destructured object params, dropping call-graph edges for JS/TS functions",
+      "why": "findBraceEnd (symbols.mjs:96-114) counts braces starting at column 0 of the declaration line without skipping the parameter list (...). Any JS/TS function with a default {} or destructured object parameter (e.g. runCheck(cfg, opts = {}), buildVisualizationModel(cfg, opts = {}), layoutLayeredGraph(..., opts = {})) hits { and } inside its signature, sees depth drop to 0, and returns startIdx — setting endLine === line and silently dropping 100% of its body calls from the visualization call graph.",
+      "fix": "Track parenthesis depth in findBraceEnd (or locate the function body opening brace after matching parameter parentheses and optional TS return types) so braces inside parameter lists or destructuring defaults never terminate the function body.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/symbols.mjs": "sha256:fb9b398c194304bb"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:54:16Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:54:16Z",
+          "text": "Fixed findBraceEnd to skip braces inside parameter lists"
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "status": "fixed",
+      "severity": "P2",
+      "category": "over-engineering",
+      "component": "cli-analysis",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/checker.mjs:10",
+        "scripts/clarity_cli/discover.mjs:10",
+        "scripts/clarity_cli/doctor.mjs:8",
+        "scripts/clarity_cli/cli.mjs:8",
+        "scripts/clarity_cli/cli.mjs:12"
+      ],
+      "title": "Pass-through re-export barrel in checker.mjs creating spurious discover -> checker hop",
+      "why": "checker.mjs:10 re-exports collectTargetFiles, gitChangedFiles, and walkRepoFiles from files.mjs without adding behavior. discover.mjs imports walkRepoFiles via checker.mjs (pulling in checker and fragmentation unnecessarily), while cli.mjs imports gitChangedFiles from checker.mjs and collectGitDiff directly from files.mjs.",
+      "fix": "Remove the pass-through re-export at checker.mjs:10 and import collectTargetFiles, gitChangedFiles, and walkRepoFiles directly from ./files.mjs in discover.mjs, doctor.mjs, and cli.mjs.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity_cli/checker.mjs": "sha256:ac71ee6413c842c3",
+        "scripts/clarity_cli/cli.mjs": "sha256:5441e93685fc247a",
+        "scripts/clarity_cli/discover.mjs": "sha256:11a29e58cde5f02d",
+        "scripts/clarity_cli/doctor.mjs": "sha256:ccd5e321fd590a5e"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:55:11Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:55:11Z",
+          "text": "Removed pass-through re-export barrel from checker.mjs"
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "status": "fixed",
+      "severity": "P2",
+      "category": "ownership",
+      "component": "cli-entry",
+      "rule": "",
+      "files": [
+        ".clarity/boundaries.json:36-96",
+        "scripts/clarity_cli/cli.mjs:1-26"
+      ],
+      "title": "Flat scripts/clarity_cli/ directory mixes all 5 CLI layers, causing brittle per-file config and a false fragmentation signal",
+      "why": "All 18 CLI files across 5 layers (cli-core, cli-analysis, cli-viz, cli-hooks, cli-entry) live flat in scripts/clarity_cli/. This forces .clarity/boundaries.json to enumerate every file manually and triggers Clarity's own fragmentation detector ('dense sibling imports: 43 edges across 18 files') even though there are 0 sibling cycles and 0 tiny files.",
+      "fix": "Group scripts/clarity_cli/ into core/, analysis/, viz/, and hooks/ subdirectories with cli.mjs at root, update relative imports, and replace the 18 exact-file paths in .clarity/boundaries.json with 4 directory globs.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        ".clarity/boundaries.json": "sha256:3595276366038d24",
+        "scripts/clarity_cli/cli.mjs": "sha256:5441e93685fc247a"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:59:35Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:59:35Z",
+          "text": "Organized scripts/clarity_cli/ into core/, analysis/, viz/, and hooks/ subdirectories with directory globs in boundaries.json"
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "status": "fixed",
+      "severity": "P2",
+      "category": "simplicity",
+      "component": "cli-entry",
+      "rule": "",
+      "files": [
+        "scripts/clarity_cli/cli.mjs:470-497",
+        "scripts/clarity_cli/install.mjs:233",
+        "scripts/clarity_cli/viz_server.mjs:121",
+        "scripts/clarity:4"
+      ],
+      "title": "Synchronous main() in cli.mjs lets async install/visualize rejections bypass top-level error handling",
+      "why": "scripts/clarity:4 awaits main(...), and runInstallCli and startVisualizeServer are async. Because main() (cli.mjs:470) is synchronous and returns their promises without await, rejected promises escape main's try/catch and crash Node with a raw stack trace instead of printing `clarity error: <message>` and exiting 1.",
+      "fix": "Declare `export async function main(argv)` in scripts/clarity_cli/cli.mjs and `return await` async subcommand calls inside the try block.",
+      "behavior_risk": "low",
+      "fingerprints": {
+        "scripts/clarity": "sha256:cd04aefbecb78548",
+        "scripts/clarity_cli/cli.mjs": "sha256:5441e93685fc247a",
+        "scripts/clarity_cli/install.mjs": "sha256:773fd9e57c9bfd6b",
+        "scripts/clarity_cli/viz_server.mjs": "sha256:1b9edacb61751dd8"
+      },
+      "created_at": "2026-12-24T16:42:49Z",
+      "updated_at": "2026-12-24T16:56:06Z",
+      "notes": [
+        {
+          "at": "2026-12-24T16:56:06Z",
+          "text": "Made main() async and awaited async subcommands inside try/catch"
+        }
+      ]
+    }
+  ]
 }

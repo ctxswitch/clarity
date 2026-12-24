@@ -8,18 +8,23 @@
     "node": ">=18.0.0"
   },
   "bin": {
-    "clarity": "./scripts/clarity"
+    "clarity": "scripts/clarity"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "files": [
     "SKILL.md",
     "reference",
-    "scripts",
+    "scripts/clarity",
+    "scripts/package.json",
+    "scripts/clarity_cli",
     "viewer",
     "README.md",
     "LICENSE"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/ctxswitch/clarity.git"
+    "url": "git+https://github.com/ctxswitch/clarity.git"
   }
 }

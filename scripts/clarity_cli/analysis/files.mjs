@@ -5,26 +5,38 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { isSupportedFile } from "./analyzers.mjs";
-import { globMatch, normalizeRelPath } from "./config.mjs";
+import { isSupportedFile, SKIP_DIRS } from "./analyzers.mjs";
+import { globMatch, normalizeRelPath } from "../core/config.mjs";
 
-const SKIP_DIRS = new Set([
-  ".git",
-  ".clarity",
-  ".tools",
-  ".next",
-  ".nuxt",
-  ".turbo",
-  ".cache",
-  "target",
-  "node_modules",
-  "vendor",
-  "Pods",
-  "coverage",
-  "__pycache__",
-  ".venv",
-]);
 const MAX_ANALYZE_BYTES = 2 * 1024 * 1024;
+
+export function relativeCandidates(resolvedPath) {
+  const parts = resolvedPath.split("/");
+  const cands = [
+    resolvedPath,
+    `${resolvedPath}.rs`,
+    `${resolvedPath}/mod.rs`,
+    `${resolvedPath}.ts`,
+    `${resolvedPath}.tsx`,
+    `${resolvedPath}.mts`,
+    `${resolvedPath}.cts`,
+    `${resolvedPath}.js`,
+    `${resolvedPath}.jsx`,
+    `${resolvedPath}.mjs`,
+    `${resolvedPath}.cjs`,
+    `${resolvedPath}.py`,
+    `${resolvedPath}/index.ts`,
+    `${resolvedPath}/index.tsx`,
+    `${resolvedPath}/index.js`,
+    `${resolvedPath}/index.mjs`,
+    `${resolvedPath}/__init__.py`,
+  ];
+  if (parts.length > 2) {
+    const parent = parts.slice(0, -1).join("/");
+    cands.push(`${parent}.rs`, `${parent}/mod.rs`);
+  }
+  return cands;
+}
 
 export function gitChangedFiles(repoRoot, baseBranch) {
   const files = new Set();

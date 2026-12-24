@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { normalizeRelPath } from "./config.mjs";
+import { normalizeRelPath, updateBoundariesConfig, writeJsonAtomic } from "./config.mjs";
 
 const VALID_SEVERITIES = new Set(["P0", "P1", "P2"]);
 const VALID_STATUSES = new Set(["open", "fixed", "waived", "wontfix"]);
@@ -38,13 +38,6 @@ export function loadLedger(repoRoot) {
     next_id: Number(data.next_id ?? 1),
     findings: Array.isArray(data.findings) ? data.findings : [],
   };
-}
-
-function writeJsonAtomic(filePath, data) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-  fs.renameSync(tmp, filePath);
 }
 
 export function saveLedger(repoRoot, data) {
@@ -223,26 +216,28 @@ export function appendWaiver(cfg, { rule, target, reason, match = "", revisit = 
     throw new Error("Waiver requires a non-empty --reason");
   }
 
-  const raw = JSON.parse(fs.readFileSync(cfg.configPath, "utf8"));
-  raw.waivers = Array.isArray(raw.waivers) ? raw.waivers : [];
+  const { result: entry } = updateBoundariesConfig(cfg, (raw) => {
+    raw.waivers = Array.isArray(raw.waivers) ? raw.waivers : [];
 
-  let nextNum = 1;
-  for (const w of raw.waivers) {
-    const m = String(w.id || "").match(/^W-?(\d+)$/);
-    if (m) nextNum = Math.max(nextNum, Number(m[1]) + 1);
-  }
-  const waiverId = `W${nextNum}`;
-  const entry = {
-    id: waiverId,
-    rule: String(rule),
-    target: normalizeRelPath(target),
-    reason: String(reason).trim(),
-  };
-  if (match) entry.match = String(match);
-  if (revisit) entry.revisit = String(revisit).trim();
+    let nextNum = 1;
+    for (const w of raw.waivers) {
+      const m = String(w.id || "").match(/^W-?(\d+)$/);
+      if (m) nextNum = Math.max(nextNum, Number(m[1]) + 1);
+    }
+    const waiverId = `W${nextNum}`;
+    const nextEntry = {
+      id: waiverId,
+      rule: String(rule),
+      target: normalizeRelPath(target),
+      reason: String(reason).trim(),
+    };
+    if (match) nextEntry.match = String(match);
+    if (revisit) nextEntry.revisit = String(revisit).trim();
 
-  raw.waivers.push(entry);
-  writeJsonAtomic(cfg.configPath, raw);
+    raw.waivers.push(nextEntry);
+    return nextEntry;
+  });
+  const waiverId = entry.id;
 
   let updatedFinding = null;
   if (findingId) {

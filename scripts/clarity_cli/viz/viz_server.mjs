@@ -7,8 +7,8 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { loadBoundaries } from "./config.mjs";
-import { VIEWER_HTML_PATH, tryOpenInBrowser } from "./viz.mjs";
+import { loadBoundaries } from "../core/config.mjs";
+import { VIEWER_HTML_PATH } from "./viz.mjs";
 import { buildVisualizationModel } from "./viz_model.mjs";
 
 const VIEWER_DIR = path.dirname(VIEWER_HTML_PATH);
@@ -17,6 +17,8 @@ const STATIC_FILES = new Map([
   ["/index.html", { file: "index.html", type: "text/html; charset=utf-8" }],
   ["/styles.css", { file: "styles.css", type: "text/css; charset=utf-8" }],
   ["/layout.js", { file: "layout.js", type: "application/javascript; charset=utf-8" }],
+  ["/graph_model.js", { file: "graph_model.js", type: "application/javascript; charset=utf-8" }],
+  ["/renderer.js", { file: "renderer.js", type: "application/javascript; charset=utf-8" }],
   ["/inspector.js", { file: "inspector.js", type: "application/javascript; charset=utf-8" }],
   ["/app.js", { file: "app.js", type: "application/javascript; charset=utf-8" }],
 ]);
@@ -117,36 +119,5 @@ export function listenVisualizeServer(server, preferredPort = 4173) {
       server.removeListener("error", onError);
       resolve(server.address().port);
     });
-  });
-}
-
-export async function startVisualizeServer(cfg, opts = {}) {
-  const { server, getModel } = createVisualizeServer(cfg, opts);
-  const preferredPort = opts.port !== undefined ? Number(opts.port) : 4173;
-  const port = await listenVisualizeServer(server, preferredPort);
-  const url = `http://127.0.0.1:${port}/`;
-  const m = getModel().meta;
-
-  process.stderr.write(
-    `[clarity] visualize: ${m.components_count} components, ${m.files_count} files, ` +
-      `${m.symbols_count} symbols, ${m.call_edges_count} call edges\n`,
-  );
-  console.log(`Clarity Viewer: ${url}`);
-  console.log(
-    `Summary: ${m.components_count} components · ${m.files_count} files · ${m.symbols_count} symbols · ` +
-      `${m.call_edges_count} call edges · ${m.violations_count} P0 violations · ${m.cycles_count} cycles`,
-  );
-  console.log("Press Ctrl+C to stop.");
-
-  if (opts.open) {
-    tryOpenInBrowser(url);
-  }
-
-  return new Promise((resolve) => {
-    const shutdown = () => {
-      server.close(() => resolve(0));
-    };
-    process.once("SIGINT", shutdown);
-    process.once("SIGTERM", shutdown);
   });
 }

@@ -7,13 +7,35 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import { loadBoundaries } from "./config.mjs";
-import { ALL_HARNESSES, enableHooks } from "./hooks.mjs";
+import { loadBoundaries } from "../core/config.mjs";
+import { ALL_HARNESSES, enableHooks, getHooksStatus } from "./hooks.mjs";
 
-const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const PAYLOAD_ENTRIES = ["SKILL.md", "reference", "scripts", "viewer"];
+const EXCLUDED_PAYLOAD_PATHS = new Set(["scripts/preview-docs.mjs", "scripts/tests"]);
+
+export function readSkillVersion(dir) {
+  const skillMd = path.join(dir, "SKILL.md");
+  if (fs.existsSync(skillMd)) {
+    const raw = fs.readFileSync(skillMd, "utf8");
+    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (fm) {
+      const ver = fm[1].match(/^version:\s*([^\s#]+)/m);
+      if (ver) return ver[1].replace(/^["']|["']$/g, "");
+    }
+  }
+  const pkgJson = path.join(dir, "package.json");
+  if (fs.existsSync(pkgJson)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(pkgJson, "utf8"));
+      if (parsed?.version) return String(parsed.version);
+    } catch {
+      // Ignore malformed package.json
+    }
+  }
+  return "unknown";
+}
 
 export const PROVIDER_SKILL_PATHS = {
   antigravity: {
@@ -89,7 +111,14 @@ function copySkillPayload(sourceRoot, destDir) {
     const src = path.join(sourceRoot, entry);
     if (!fs.existsSync(src)) continue;
     const dst = path.join(destDir, entry);
-    fs.cpSync(src, dst, { recursive: true });
+    fs.cpSync(src, dst, {
+      recursive: true,
+      filter: (itemPath) => {
+        if (path.basename(itemPath) === ".DS_Store") return false;
+        const rel = path.relative(sourceRoot, itemPath).replaceAll("\\", "/");
+        return !EXCLUDED_PAYLOAD_PATHS.has(rel);
+      },
+    });
   }
   const bin = path.join(destDir, "scripts", "clarity");
   if (fs.existsSync(bin)) fs.chmodSync(bin, 0o755);
@@ -191,6 +220,142 @@ export function linkSkill({
   return { source: sourceAbs, linked };
 }
 
+export function updateSkill({
+  projectRoot = process.cwd(),
+  homeDir = os.homedir(),
+  sourceRoot = SKILL_ROOT,
+  scope = "all",
+  providers = [],
+} = {}) {
+  const sourceAbs = path.resolve(sourceRoot);
+  if (!fs.existsSync(path.join(sourceAbs, "SKILL.md"))) {
+    throw new Error(`No SKILL.md found in source directory: ${sourceAbs}`);
+  }
+  const toVersion = readSkillVersion(sourceAbs);
+  const scopes = scope === "project" || scope === "global" ? [scope] : ["project", "global"];
+  const targetProviders = providers.length > 0 ? providers : ALL_HARNESSES;
+
+  const updated = [];
+  const skipped = [];
+  let projectUpdated = false;
+
+  for (const sc of scopes) {
+    const seen = new Map();
+    const realDirs = [];
+    const symlinks = [];
+
+    for (const provider of targetProviders) {
+      const dest = resolveProviderSkillDir(provider, sc, { projectRoot, homeDir });
+      if (!dest) continue;
+      const normDest = path.resolve(dest);
+      let stat;
+      try {
+        stat = fs.lstatSync(normDest);
+      } catch {
+        continue;
+      }
+
+      if (seen.has(normDest)) {
+        seen.get(normDest).providers.push(provider);
+        continue;
+      }
+      const entry = { scope: sc, path: normDest, providers: [provider], stat };
+      seen.set(normDest, entry);
+      if (stat.isSymbolicLink()) symlinks.push(entry);
+      else if (stat.isDirectory()) realDirs.push(entry);
+    }
+
+    const updatedRealTargets = new Set();
+    for (const entry of realDirs) {
+      if (entry.path === sourceAbs) {
+        for (const provider of entry.providers) {
+          updated.push({
+            scope: sc,
+            provider,
+            path: entry.path,
+            mode: "in-place",
+            from_version: toVersion,
+            to_version: toVersion,
+          });
+        }
+        updatedRealTargets.add(fs.realpathSync(entry.path));
+        continue;
+      }
+
+      const fromVersion = readSkillVersion(entry.path);
+      copySkillPayload(sourceAbs, entry.path);
+      updatedRealTargets.add(fs.realpathSync(entry.path));
+      if (sc === "project") projectUpdated = true;
+
+      for (const provider of entry.providers) {
+        updated.push({
+          scope: sc,
+          provider,
+          path: entry.path,
+          mode: provider === entry.providers[0] ? "updated" : "shared",
+          from_version: fromVersion,
+          to_version: toVersion,
+        });
+      }
+    }
+
+    for (const entry of symlinks) {
+      let realTarget = null;
+      try {
+        realTarget = fs.realpathSync(entry.path);
+      } catch {
+        realTarget = null;
+      }
+
+      if (realTarget && updatedRealTargets.has(realTarget)) {
+        for (const provider of entry.providers) {
+          updated.push({
+            scope: sc,
+            provider,
+            path: entry.path,
+            mode: "symlink",
+            from_version: toVersion,
+            to_version: toVersion,
+          });
+        }
+      } else {
+        for (const provider of entry.providers) {
+          skipped.push({
+            scope: sc,
+            provider,
+            path: entry.path,
+            reason: realTarget
+              ? `linked to ${realTarget} (update the linked source directly)`
+              : "broken symlink",
+          });
+        }
+      }
+    }
+  }
+
+  let hooksResult = null;
+  if (projectUpdated) {
+    const cfg = loadBoundaries(projectRoot);
+    if (cfg.exists && cfg.hooksEnabled) {
+      const st = getHooksStatus(cfg);
+      const wiredHarnesses = st.harnesses.filter((h) => h.state === "wired").map((h) => h.harness);
+      if (wiredHarnesses.length > 0) {
+        hooksResult = enableHooks(cfg, {
+          harnesses: wiredHarnesses,
+          git: Boolean(st.git_pre_commit?.wired),
+        });
+      }
+    }
+  }
+
+  return {
+    version: toVersion,
+    updated,
+    skipped,
+    hooks: hooksResult,
+  };
+}
+
 export function uninstallSkill({
   projectRoot = process.cwd(),
   homeDir = os.homedir(),
@@ -214,87 +379,4 @@ export function uninstallSkill({
     }
   }
   return { scope, removed };
-}
-
-function parseProviderList(raw) {
-  if (!raw) return [];
-  if (raw === "all" || raw === "*") return [...ALL_HARNESSES];
-  return raw
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-export async function runInstallCli(action, flags) {
-  const projectRoot = process.cwd();
-  const homeDir = os.homedir();
-
-  if (action === "link") {
-    const providers = parseProviderList(flags.providers);
-    const res = linkSkill({ projectRoot, sourcePath: flags.source, providers });
-    console.log(`Linked Clarity from ${path.relative(projectRoot, res.source) || res.source}:`);
-    for (const item of res.linked) {
-      console.log(`  ${item.provider.padEnd(12)} ${path.relative(projectRoot, item.path)} (${item.mode})`);
-    }
-    return 0;
-  }
-
-  if (action === "uninstall") {
-    const scope = flags.scope === "global" ? "global" : "project";
-    const providers = flags.providers ? parseProviderList(flags.providers) : ALL_HARNESSES;
-    const res = uninstallSkill({ projectRoot, homeDir, scope, providers });
-    if (res.removed.length === 0) {
-      console.log(`No Clarity ${scope} installation found.`);
-    } else {
-      console.log(`Removed Clarity (${scope}):`);
-      for (const r of res.removed) console.log(`  ${r.provider}: ${r.path}`);
-    }
-    return 0;
-  }
-
-  // `install`
-  const nonInteractive = Boolean(flags.y || flags.yes || !process.stdin.isTTY);
-  let scope = flags.scope === "global" ? "global" : "project";
-  let providers = parseProviderList(flags.providers);
-  let withHooks = Boolean(flags.hooks);
-  const withGitHook = Boolean(flags.git);
-
-  if (!nonInteractive && !flags.scope && !flags.providers) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      const scopeAns = (await rl.question("Install scope — project or global? [project]: ")).trim().toLowerCase();
-      scope = scopeAns === "global" || scopeAns === "g" ? "global" : "project";
-
-      const detected = detectProviders(scope, { projectRoot, homeDir });
-      const defaultList = detected.length > 0 ? detected : ["antigravity", "claude"];
-      const provAns = (
-        await rl.question(
-          `Providers (${ALL_HARNESSES.join(", ")}, or all) [${defaultList.join(",")}]: `,
-        )
-      ).trim();
-      providers = provAns ? parseProviderList(provAns) : defaultList;
-
-      if (scope === "project" && !flags["no-hooks"]) {
-        const hookAns = (await rl.question("Install deterministic P0 boundary hooks? [Y/n]: ")).trim().toLowerCase();
-        withHooks = hookAns === "" || hookAns === "y" || hookAns === "yes";
-      }
-    } finally {
-      rl.close();
-    }
-  } else if (scope === "project" && flags.hooks === undefined && !flags["no-hooks"]) {
-    withHooks = false;
-  }
-
-  const res = installSkill({ projectRoot, homeDir, scope, providers, withHooks, withGitHook });
-  console.log(`Installed Clarity (${res.scope}):`);
-  for (const item of res.installed) {
-    const shown = scope === "project" ? path.relative(projectRoot, item.path) : item.path;
-    console.log(`  ${item.provider.padEnd(12)} ${shown} (${item.mode})`);
-  }
-  for (const sk of res.skipped) console.log(`  skipped ${sk.provider}: ${sk.reason}`);
-  if (res.hooks?.installed?.length) {
-    console.log(`Wired hooks: ${res.hooks.installed.map((h) => h.harness).join(", ")}`);
-  }
-  console.log("\nNext: reload your coding agent and run `/clarity init` (or `$clarity init` in Codex).");
-  return 0;
 }

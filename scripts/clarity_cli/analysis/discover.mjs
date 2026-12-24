@@ -6,30 +6,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeFile, parseTsconfigAliases } from "./analyzers.mjs";
-import { walkRepoFiles } from "./checker.mjs";
-import { normalizeRelPath } from "./config.mjs";
+import { analyzeFile, parseTsconfigAliases, SKIP_DIRS } from "./analyzers.mjs";
+import { normalizeRelPath } from "../core/config.mjs";
+import { walkRepoFiles } from "./files.mjs";
 
 const ROOT_DOCS = ["AGENTS.md", "ARCHITECTURE.md", "CONTRIBUTING.md", "README.md", "Makefile"];
-const SKIP_DIRS = new Set([
-  ".git",
-  ".clarity",
-  ".tools",
-  ".next",
-  ".nuxt",
-  ".turbo",
-  ".cache",
-  "target",
-  "node_modules",
-  "vendor",
-  "Pods",
-  "coverage",
-  "__pycache__",
-  ".venv",
-  "dist",
-  "build",
-  "generated",
-]);
 
 function readDocHeader(absFile) {
   if (!fs.existsSync(absFile) || !fs.statSync(absFile).isFile()) return "";
