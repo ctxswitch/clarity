@@ -1,8 +1,8 @@
 # Clarity Review
 
-Run a focused post-work seam, ownership, simplicity, and maintainability review on recent changes (default: current branch + uncommitted diff), persist findings to `.clarity/ledger.json`, and guide triage. Do not edit code during review.
+Run an isolated post-work review **strictly between changes** (default: current branch + uncommitted diff), catching **both structural defects** (ownership boundaries, seams, cycles, fragmentation) **and code-health defects** (over-engineering, duplication, simplicity, human maintainability) introduced or worsened by the diff. Persist confirmed findings to `.clarity/ledger.json` and guide triage. Do not edit code during review.
 
-For a codebase-wide mechanical/systemic scan use [audit.md](audit.md). For a deep architectural teardown of one existing module use [critique.md](critique.md).
+For overall **code health** on existing code use [audit.md](audit.md). For **structural & architectural teardown** on existing code use [critique.md](critique.md).
 
 ## Step 1: Resolve scope
 

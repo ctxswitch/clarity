@@ -50,11 +50,12 @@ After installing and reloading your coding agent, initialize Clarity in your pro
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
-/clarity audit                  # Scan the codebase for boundary leaks, cycles, and fragmentation
+/clarity audit                  # Scan code health: duplication, over-engineering, simplicity & maintainability
+/clarity critique               # Analyze structure: ownership boundaries, dependency cycles & module splits
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
 /clarity shape <feature>        # Agree on ownership and seams before writing code
-/clarity review                 # Run an isolated seam review on your current branch diff
+/clarity review                 # Catch both code-health and structural regressions in your current diff
 ```
 
 ## What Clarity Does
@@ -93,9 +94,9 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 | | `doctor` | Detect dead paths, unused waivers, unowned modules, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
 | **Design** | `shape [feature]` | Produce a no-code Seam Brief defining ownership, abstractions, and dependencies before coding |
-| **Evaluate** | `review [diff]` | Isolated post-work seam review on branch and uncommitted changes |
-| | `audit [<path> \| --all]` | Codebase-wide scan for boundary drift, dependency cycles, unowned files, and fragmentation |
-| | `critique <component \| path>` | Deep single-module architectural and maintainability teardown with a sequenced refactor plan |
+| **Evaluate** | `review [diff]` | Isolated diff gate catching both code-health and structural regressions between changes |
+| | `audit [<target> \| --all]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability, and config health |
+| | `critique [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
 | | `visualize [<target> \| --all]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `fix [IDs \| all]` | Resolve open tracked findings with a behavior-preservation verification gate |
 | | `decouple [target]` | Split mixed-concern modules and move misplaced code to its rightful owner |

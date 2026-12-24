@@ -31,9 +31,9 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 | | `doctor` | Detect dead globs, unused waivers, unowned modules, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
 | | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
 | **Design** | `shape [feature]` | No-code Seam Brief before coding (ownership, placement, earned abstractions) | [reference/shape.md](reference/shape.md) |
-| **Evaluate** | `review [diff]` | Post-work seam review on current branch/uncommitted diff (fresh sub-agent + ledger) | [reference/review.md](reference/review.md) |
-| | `audit [<path> \| --all]` | Wide codebase/subsystem scan: boundary drift, fragmentation, unowned files, dependency graph & cycles | [reference/audit.md](reference/audit.md) |
-| | `critique <component \| path>` | Deep single-module architectural & maintainability teardown + sequenced refactor plan | [reference/critique.md](reference/critique.md) |
+| **Evaluate** | `review [diff]` | Diff gate catching both code-health and structural defects between changes (fresh sub-agent + ledger) | [reference/review.md](reference/review.md) |
+| | `audit [<target> \| --all]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability & config health | [reference/audit.md](reference/audit.md) |
+| | `critique [<target> \| --all]` | Structural & architectural teardown: ownership boundaries, seams, dependency graph, cycles & splits | [reference/critique.md](reference/critique.md) |
 | | `visualize [<target> \| --all]` | Local interactive architecture viewer: drill down from components → files → functional call paths | [reference/visualize.md](reference/visualize.md) |
 | **Act** | `fix [IDs \| all]` | Resolve confirmed open findings in `.clarity/ledger.json` with behavior-preservation gate | [reference/fix.md](reference/fix.md) |
 | | `decouple [target]` | Decompose mixed-concern modules and move misplaced code to its rightful owner | [reference/decouple.md](reference/decouple.md) |
