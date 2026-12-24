@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Walkthrough: Clarity on Clarity — Real Code Evolution</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%23f1f5f9'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%237c93ff'/%3E%3C/svg%3E" />
+  <meta name="description" content="A real end-to-end walkthrough of Clarity auditing, dissecting, and refactoring its own repository from 10/20 to 20/20 with before-and-after architecture visualizations." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z" fill="currentColor" />
+          <path d="M19.8 6.4L14.2 12L19.8 17.6V6.4Z" fill="var(--accent-mark)" />
+        </svg>
+        <span class="brand-name">clarity</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../#drift">What it catches</a>
+        <a href="../#commands">Commands</a>
+        <a href="../#workflow">Workflow</a>
+        <a href="./" class="active" aria-current="page">Walkthrough</a>
+        <a href="../install/">Agent Guide</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-toggle" href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+        </a>
+        <a class="header-cta" href="../install/">Install Guide</a>
+        <button id="mobile-menu-toggle" class="icon-toggle mobile-menu-btn" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation menu">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="container mobile-nav-inner">
+        <a href="../">Overview</a>
+        <a href="../#drift">What it catches</a>
+        <a href="../#commands">Commands</a>
+        <a href="../#workflow">Workflow</a>
+        <a href="./">Walkthrough</a>
+        <a href="../install/">Agent Guide</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ===================================================================
+         HERO — Real Case Study Overview & Delta Strip
+         =================================================================== -->
+    <section class="page-hero ex-hero">
+      <div class="container">
+        <h1 class="hero-title">Clarity on Clarity: from 10/20 to 20/20.</h1>
+        <p class="hero-lede">
+          How Clarity maps component boundaries, catches structural and correctness defects in an isolated review, and guides targeted refactors with before-and-after architecture visualizations, demonstrated on <code>ctxswitch/clarity</code>.
+        </p>
+
+        <div class="ex-delta-table-wrap">
+          <table class="ex-delta-table" aria-label="Before and after architectural metrics">
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">Before</th>
+                <th scope="col">After cleanup</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Dissect verdict &amp; score</td>
+                <td><span class="ex-pill ex-pill-danger">boundary-broken · 10/20</span></td>
+                <td><span class="ex-pill ex-pill-ok">clean · 20/20</span></td>
+              </tr>
+              <tr>
+                <td>Tracked findings</td>
+                <td><code>1 P0 · 5 P1 · 3 P2</code> (<code>C1</code>–<code>C9</code>)</td>
+                <td><code>0 open</code> (all 9 verified &amp; closed)</td>
+              </tr>
+              <tr>
+                <td>Fragmentation signals</td>
+                <td><code>1</code> (<code>scripts/clarity_cli</code>, 18 flat files)</td>
+                <td><code>0</code> (4 layered subdirectories)</td>
+              </tr>
+              <tr>
+                <td><code>viewer/app.js</code> scope</td>
+                <td><code>1,655 LOC · 57 symbols</code> (1 closure)</td>
+                <td><code>884 LOC · 36 symbols</code> + 2 extracted seams</td>
+              </tr>
+              <tr>
+                <td>Call-graph edges resolved</td>
+                <td><code>309</code> (<code>runCheck</code> isolated at <code>0</code> edges)</td>
+                <td><code>375</code> (full 2-hop trace restored)</td>
+              </tr>
+              <tr>
+                <td>Verification test suite</td>
+                <td><code>10/10</code> passing</td>
+                <td><code>12/12</code> passing (+2 regression suites)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <nav class="ex-toc" aria-label="Walkthrough stages">
+          <a href="#stage-init">1. Map boundaries</a>
+          <a href="#stage-evaluate">2. Audit &amp; dissect</a>
+          <a href="#stage-bugs">3. Fix bugs &amp; duplication</a>
+          <a href="#stage-decouple">4. Decouple monolith</a>
+          <a href="#stage-verify">5. Align layers &amp; verify</a>
+        </nav>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         STAGE 1 — Initialize Boundaries & Inspect the Baseline Map
+         =================================================================== -->
+    <section class="section section-tinted" id="stage-init">
+      <div class="container">
+        <div class="ex-stage-head">
+          <div>
+            <h2 class="section-title">1. Establish component boundaries &amp; map the repo</h2>
+            <p class="section-sub">
+              Running <code>/clarity init</code> discovered 2 packages and 23 non-test source files, established 7 layered components (<code>cli-entry → cli-hooks / cli-viz → cli-analysis → cli-core</code>, plus isolated <code>viewer</code> and <code>docs</code>), and recorded 3 named architectural rules in git. Opening <code>/clarity visualize</code> immediately highlighted the first structural clue: <code>cli-analysis</code> carried an amber fragmentation warning because all 18 CLI files lived flat in one directory.
+            </p>
+          </div>
+          <div class="ex-cmd-stack">
+            <code>/clarity init</code>
+            <code>/clarity visualize</code>
+          </div>
+        </div>
+
+        <div class="ex-split">
+          <div class="ex-terminal" aria-label="Agent session output for clarity init and visualize">
+            <div class="ex-terminal-bar">
+              <span class="ex-terminal-title">Agent session · /clarity init &amp; /clarity visualize</span>
+              <span class="ex-pill ex-pill-warn">Baseline · 1 fragmentation signal</span>
+            </div>
+            <pre class="ex-terminal-body">&gt; /clarity init
+
+Discovered 2 packages and 23 source files. Registered 7 components:
+  cli-entry    -&gt; cli-analysis (4), cli-core (3), cli-hooks (3), cli-viz (2)
+  cli-viz      -&gt; cli-analysis (5), cli-core (2)
+  cli-hooks    -&gt; cli-analysis (2), cli-core (2)
+  cli-analysis -&gt; cli-core (6)
+  viewer       (isolated browser bundle)
+  docs         (isolated landing site)
+
+Baseline check: 0 violations · 0 cycles · 0 unowned files
+Fragmentation signal (1):
+  scripts/clarity_cli (18 files, 4,494 LOC · 43 sibling imports)
+
+&gt; /clarity visualize
+Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edges</pre>
+          </div>
+
+          <div class="ex-note-card">
+            <h3>What the baseline map proved</h3>
+            <ul class="ex-list">
+              <li><strong>Static imports already flowed downward:</strong> zero component cycles and zero forbidden cross-layer imports.</li>
+              <li><strong>Zero static coupling between <code>viewer</code> and <code>docs</code>:</strong> the browser viewer communicates over HTTP/JSON and offline snapshots rather than importing Node CLI modules.</li>
+              <li><strong>Flat folder masked real layers:</strong> keeping 18 files across 5 layers in <code>scripts/clarity_cli/</code> forced per-file config entries and triggered a dense-sibling fragmentation warning.</li>
+            </ul>
+          </div>
+        </div>
+
+        <figure class="ex-compare" data-compare>
+          <div class="ex-compare-bar">
+            <div class="ex-compare-meta">
+              <span class="ex-compare-title">Level 1: Repository Architecture</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis flagged with 1 frag and Diagnostics 1 in the topbar.</span>
+            </div>
+            <div class="ex-compare-controls">
+              <div class="seg-tabs" role="tablist" aria-label="Level 1 comparison view">
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+              </div>
+              <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size Level 1 screenshot">Expand ↗</button>
+            </div>
+          </div>
+          <div class="ex-compare-stage" data-mode="before"
+               data-caption-before="Before: cli-analysis flagged with 1 frag and Diagnostics 1 in the topbar."
+               data-caption-after="After: Diagnostics 0, zero fragmentation signals, and viewer cleanly split into 5 modules."
+               data-caption-split="Side by side: flat-directory fragmentation warning cleared and viewer split from 3 files to 5.">
+            <div class="ex-shot ex-shot-before">
+              <span class="ex-shot-badge ex-pill-warn">Before</span>
+              <img src="../assets/example/before-level1.png" alt="Level 1 architecture graph before refactoring showing cli-analysis fragmentation warning" loading="lazy" width="1440" height="900" />
+            </div>
+            <div class="ex-shot ex-shot-after">
+              <span class="ex-shot-badge ex-pill-ok">After</span>
+              <img src="../assets/example/after-level1.png" alt="Level 1 architecture graph after refactoring with zero fragmentation warnings and five viewer modules" loading="lazy" width="1440" height="900" />
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         STAGE 2 — Isolated Audit & Dissect
+         =================================================================== -->
+    <section class="section" id="stage-evaluate">
+      <div class="container">
+        <div class="ex-stage-head">
+          <div>
+            <h2 class="section-title">2. Run an isolated dissect &amp; code-health audit</h2>
+            <p class="section-sub">
+              Clarity never lets the context that wrote the code grade its own homework. <code>/clarity dissect</code> spun up a fresh read-only sub-agent alongside a code-health <code>/clarity audit</code> pass. Even though static imports were clean, the fresh-eyes teardown caught a <strong>P0 runtime split writer</strong>, three concrete correctness bugs, four drifting copy-pasted primitives, and a 1,655-LOC viewer monolith. That scored <strong>10/20 (<code>boundary-broken</code>)</strong> and persisted all 9 findings to the project ledger.
+            </p>
+          </div>
+          <div class="ex-cmd-stack">
+            <code>/clarity audit</code>
+            <code>/clarity dissect</code>
+          </div>
+        </div>
+
+        <div class="ex-split">
+          <div class="ex-terminal" aria-label="Agent session output for clarity dissect">
+            <div class="ex-terminal-bar">
+              <span class="ex-terminal-title">Agent session · /clarity dissect (fresh sub-agent)</span>
+              <span class="ex-pill ex-pill-danger">Verdict: boundary-broken · 10/20</span>
+            </div>
+            <pre class="ex-terminal-body">&gt; /clarity audit
+&gt; /clarity dissect
+
+Verdict: boundary-broken | Score: 10/20 | Tracked: 1 P0, 5 P1, 3 P2
+
+Pillar Breakdown:
+  ownership        1/4  (1 P0, 1 P1, 1 P2)  &lt;- split writer on boundaries config
+  over-engineering 3/4  (0 P0, 0 P1, 1 P2)  &lt;- checker.mjs re-export barrel
+  duplication      2/4  (0 P0, 1 P1, 0 P2)  &lt;- 4 drifting analysis primitives
+  simplicity       2/4  (0 P0, 2 P1, 1 P2)  &lt;- checker, doctor, &amp; symbols bugs
+  maintainability  2/4  (0 P0, 1 P1, 0 P2)  &lt;- 1,655-LOC viewer/app.js closure</pre>
+          </div>
+
+          <div class="ex-note-card">
+            <h3>Why the P0 split writer mattered (<code>C1</code>)</h3>
+            <p>
+              <code>cli-core</code> (<code>config.mjs</code>) declared ownership of boundary config persistence, but exported no write function. As a result, <code>cli-hooks</code> (<code>hooks.mjs</code>) reached straight into <code>.clarity/boundaries.json</code> on disk with its own copy-pasted atomic writer, while <code>ledger.mjs</code> maintained a third copy for waivers.
+            </p>
+            <p>
+              Moving <code>writeJsonAtomic</code> and <code>updateBoundariesConfig</code> into <code>config.mjs</code> gave boundaries one authoritative writer and deleted both duplicated copies.
+            </p>
+          </div>
+        </div>
+
+        <div class="ex-findings-wrap">
+          <table class="ex-findings-table" aria-label="All nine confirmed findings from audit and dissect">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Sev</th>
+                <th scope="col">Pillar</th>
+                <th scope="col">Confirmed defect</th>
+                <th scope="col">Remediation command</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>C1</code></td>
+                <td><span class="ex-pill ex-pill-danger">P0</span></td>
+                <td><code>ownership</code></td>
+                <td>Split writer mutating <code>.clarity/boundaries.json</code> directly from <code>hooks.mjs</code> &amp; <code>ledger.mjs</code> outside <code>config.mjs</code></td>
+                <td><code>/clarity decouple</code></td>
+              </tr>
+              <tr>
+                <td><code>C2</code></td>
+                <td><span class="ex-pill ex-pill-warn">P1</span></td>
+                <td><code>ownership</code></td>
+                <td>CLI prompts, stdin/stdout, and <code>SIGINT</code>/<code>SIGTERM</code> wiring leaked into <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code></td>
+                <td><code>/clarity decouple</code></td>
+              </tr>
+              <tr>
+                <td><code>C3</code></td>
+                <td><span class="ex-pill ex-pill-warn">P1</span></td>
+                <td><code>maintainability</code></td>
+                <td><code>viewer/app.js</code> (1,655 LOC, 57 symbols) fused 6 unrelated subsystems in one closure; stale <code>ledger.jsonl</code> ref in help dialog</td>
+                <td><code>/clarity decouple</code></td>
+              </tr>
+              <tr>
+                <td><code>C4</code></td>
+                <td><span class="ex-pill ex-pill-warn">P1</span></td>
+                <td><code>duplication</code></td>
+                <td>4 drifting copies: path resolution (missing <code>.mjs</code>/<code>.cjs</code>), cycle detection, Rust test-mask/generic helpers, and 3 <code>SKIP_DIRS</code> sets</td>
+                <td><code>/clarity extract</code></td>
+              </tr>
+              <tr>
+                <td><code>C5</code></td>
+                <td><span class="ex-pill ex-pill-warn">P1</span></td>
+                <td><code>simplicity</code></td>
+                <td><code>importMatchesForbidden</code> substring false-positive fallthrough in <code>checker.mjs</code>; <code>doctor.mjs</code> dropped <code>tsconfig</code> path aliases</td>
+                <td><code>/clarity fix</code></td>
+              </tr>
+              <tr>
+                <td><code>C6</code></td>
+                <td><span class="ex-pill ex-pill-warn">P1</span></td>
+                <td><code>simplicity</code></td>
+                <td><code>symbols.mjs</code> stopped parsing JS/TS bodies on <code>opts = {}</code> default/destructured params, dropping 85+ call edges</td>
+                <td><code>/clarity fix</code></td>
+              </tr>
+              <tr>
+                <td><code>C7</code></td>
+                <td><span class="ex-pill">P2</span></td>
+                <td><code>over-engineering</code></td>
+                <td>Pass-through re-export barrel in <code>checker.mjs</code> created a spurious <code>discover -&gt; checker -&gt; files</code> hop</td>
+                <td><code>/clarity simplify</code></td>
+              </tr>
+              <tr>
+                <td><code>C8</code></td>
+                <td><span class="ex-pill">P2</span></td>
+                <td><code>ownership</code></td>
+                <td>All 5 CLI layers lived flat in <code>scripts/clarity_cli/</code>, causing per-file config churn and a dense-sibling fragmentation alert</td>
+                <td><code>/clarity decouple</code></td>
+              </tr>
+              <tr>
+                <td><code>C9</code></td>
+                <td><span class="ex-pill">P2</span></td>
+                <td><code>simplicity</code></td>
+                <td>Synchronous <code>main()</code> in <code>cli.mjs</code> let rejected async promises bypass top-level error handling</td>
+                <td><code>/clarity fix</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         STAGE 3 — Fix Bugs, Cut Duplication & Delete Pass-Through Barrel
+         =================================================================== -->
+    <section class="section section-tinted" id="stage-bugs">
+      <div class="container">
+        <div class="ex-stage-head">
+          <div>
+            <h2 class="section-title">3. Fix real correctness bugs &amp; delete 150 lines of duplication</h2>
+            <p class="section-sub">
+              The architecture viewer itself helped catch <code>C6</code>: drilling into <code>checker.mjs::runCheck()</code> showed a completely isolated box with zero callers or callees. Reading <code>symbols.mjs</code> revealed why: <code>findBraceEnd()</code> counted braces starting at column 0 without skipping parameter parentheses, so any function signature containing <code>opts = {}</code> or destructured object defaults closed on its own header line.
+            </p>
+          </div>
+          <div class="ex-cmd-stack">
+            <code>/clarity fix C5 C6 C9</code>
+            <code>/clarity extract C4</code>
+            <code>/clarity simplify C7</code>
+          </div>
+        </div>
+
+        <figure class="ex-compare" data-compare>
+          <div class="ex-compare-bar">
+            <div class="ex-compare-meta">
+              <span class="ex-compare-title">Level 4 Call Path: <code>checker.mjs::runCheck()</code> (<code>C6</code>)</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: runCheck() rendered isolated with 0 callers and 0 callees because opts = {} closed findBraceEnd() on line 1.</span>
+            </div>
+            <div class="ex-compare-controls">
+              <div class="seg-tabs" role="tablist" aria-label="runCheck call path comparison">
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+              </div>
+              <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size runCheck screenshot">Expand ↗</button>
+            </div>
+          </div>
+          <div class="ex-compare-stage" data-mode="before"
+               data-caption-before="Before: runCheck() rendered isolated with 0 callers and 0 callees because opts = {} closed findBraceEnd() on line 1."
+               data-caption-after="After: full 2-hop upstream callers (main, cmdHook, evaluateHook, cmdCheck) and 26 downstream callees restored."
+               data-caption-split="Side by side: fixing parameter-brace skipping restored 85+ dropped call edges across the repo.">
+            <div class="ex-shot ex-shot-before">
+              <span class="ex-shot-badge ex-pill-danger">Before · 0 edges</span>
+              <img src="../assets/example/before-runcheck.png" alt="runCheck call path before fix showing isolated node with zero edges" loading="lazy" width="1440" height="900" />
+            </div>
+            <div class="ex-shot ex-shot-after">
+              <span class="ex-shot-badge ex-pill-ok">After · full 2-hop trace</span>
+              <img src="../assets/example/after-runcheck.png" alt="runCheck call path after fix showing full upstream and downstream call graph" loading="lazy" width="1440" height="900" />
+            </div>
+          </div>
+        </figure>
+
+        <figure class="ex-compare ex-compare-spaced" data-compare>
+          <div class="ex-compare-bar">
+            <div class="ex-compare-meta">
+              <span class="ex-compare-title">Level 2: <code>cli-analysis</code> Layer (<code>C4</code>, <code>C5</code>, <code>C7</code>, <code>C8</code>)</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: flat directory flagged for fragmentation, with discover.mjs and doctor.mjs hopping through checker.mjs.</span>
+            </div>
+            <div class="ex-compare-controls">
+              <div class="seg-tabs" role="tablist" aria-label="cli-analysis comparison">
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+              </div>
+              <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size cli-analysis screenshot">Expand ↗</button>
+            </div>
+          </div>
+          <div class="ex-compare-stage" data-mode="before"
+               data-caption-before="Before: flat directory flagged for fragmentation, with discover.mjs and doctor.mjs hopping through checker.mjs."
+               data-caption-after="After: clean scripts/clarity_cli/analysis/ layer with zero fragmentation, direct files.mjs imports, and single-owner helpers."
+               data-caption-split="Side by side: pass-through barrel removed, ~150 duplicated lines deleted, and analysis layer isolated cleanly.">
+            <div class="ex-shot ex-shot-before">
+              <span class="ex-shot-badge ex-pill-warn">Before · fragmented + barrel hop</span>
+              <img src="../assets/example/before-cli-analysis.png" alt="cli-analysis before refactoring with fragmentation overlay and checker barrel hop" loading="lazy" width="1440" height="900" />
+            </div>
+            <div class="ex-shot ex-shot-after">
+              <span class="ex-shot-badge ex-pill-ok">After · clean analysis/ layer</span>
+              <img src="../assets/example/after-cli-analysis.png" alt="cli-analysis after refactoring with direct imports and zero fragmentation" loading="lazy" width="1440" height="900" />
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         STAGE 4 — Decouple the 1,655-LOC Viewer Monolith
+         =================================================================== -->
+    <section class="section" id="stage-decouple">
+      <div class="container">
+        <div class="ex-stage-head">
+          <div>
+            <h2 class="section-title">4. Decouple a 1,655-LOC mixed-concern monolith</h2>
+            <p class="section-sub">
+              As the interactive viewer accumulated features, <code>viewer/app.js</code> grew into a single 1,655-line IIFE mixing 57 functions across 6 responsibilities, and its pure 4-level graph builders could not be tested outside a browser. <code>/clarity decouple viewer/app.js</code> extracted two clean seams while preserving zero-dependency offline <code>file://</code> parity: pure Node-testable <code>viewer/graph_model.js</code> (408 LOC) and SVG-only <code>viewer/renderer.js</code> (371 LOC), slimming <code>viewer/app.js</code> down to an 884-LOC UI controller.
+            </p>
+          </div>
+          <div class="ex-cmd-stack">
+            <code>/clarity decouple viewer/app.js</code>
+          </div>
+        </div>
+
+        <figure class="ex-compare" data-compare>
+          <div class="ex-compare-bar">
+            <div class="ex-compare-meta">
+              <span class="ex-compare-title">Level 2: <code>viewer</code> Component Modules (<code>C3</code>)</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: 3 files with 1,655-LOC app.js dominating the component.</span>
+            </div>
+            <div class="ex-compare-controls">
+              <div class="seg-tabs" role="tablist" aria-label="viewer component comparison">
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+              </div>
+              <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size viewer component screenshot">Expand ↗</button>
+            </div>
+          </div>
+          <div class="ex-compare-stage" data-mode="before"
+               data-caption-before="Before: 3 files with 1,655-LOC app.js dominating the component."
+               data-caption-after="After: 5 balanced modules (app.js 884 LOC, graph_model.js 408 LOC, renderer.js 371 LOC, inspector.js 588 LOC, layout.js 487 LOC)."
+               data-caption-split="Side by side: viewer/app.js split cleanly along pure-model and SVG-renderer seams without adding any bundler or dependency.">
+            <div class="ex-shot ex-shot-before">
+              <span class="ex-shot-badge ex-pill-warn">Before · 3 files (app.js 1,655 LOC)</span>
+              <img src="../assets/example/before-viewer.png" alt="viewer component before decoupling showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
+            </div>
+            <div class="ex-shot ex-shot-after">
+              <span class="ex-shot-badge ex-pill-ok">After · 5 cohesive modules</span>
+              <img src="../assets/example/after-viewer.png" alt="viewer component after decoupling into five focused modules" loading="lazy" width="1440" height="900" />
+            </div>
+          </div>
+        </figure>
+
+        <figure class="ex-compare ex-compare-spaced" data-compare>
+          <div class="ex-compare-bar">
+            <div class="ex-compare-meta">
+              <span class="ex-compare-title">Level 3: <code>viewer/app.js</code> Internal Symbol Graph (<code>C3</code>)</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: 57 functions sprawling across 3 wrapped same-depth bands (18, 14, and 15 functions per rank).</span>
+            </div>
+            <div class="ex-compare-controls">
+              <div class="seg-tabs" role="tablist" aria-label="viewer app.js symbol graph comparison">
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+              </div>
+              <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size viewer app.js screenshot">Expand ↗</button>
+            </div>
+          </div>
+          <div class="ex-compare-stage" data-mode="before"
+               data-caption-before="Before: 57 functions sprawling across 3 wrapped same-depth bands (18, 14, and 15 functions per rank)."
+               data-caption-after="After: compact 36-function controller delegating cleanly along the bottom boundary to graph_model.js, renderer.js, layout.js, and inspector.js."
+               data-caption-split="Side by side: mixed-concern closure reduced to a focused controller with explicit module seams.">
+            <div class="ex-shot ex-shot-before">
+              <span class="ex-shot-badge ex-pill-warn">Before · 57 symbols</span>
+              <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before decoupling showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
+            </div>
+            <div class="ex-shot ex-shot-after">
+              <span class="ex-shot-badge ex-pill-ok">After · 36 controller symbols</span>
+              <img src="../assets/example/after-viewer-app.png" alt="viewer app.js symbol graph after decoupling showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         STAGE 5 — Align Directories to Layers & Final Verification
+         =================================================================== -->
+    <section class="section section-tinted" id="stage-verify">
+      <div class="container">
+        <div class="ex-stage-head">
+          <div>
+            <h2 class="section-title">5. Align directories to architectural layers &amp; re-verify</h2>
+            <p class="section-sub">
+              Finally, moving CLI modules into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> (with <code>cli.mjs</code> at the root) aligned the filesystem with the 5 architectural layers, replaced 18 explicit file paths in the boundary config with 4 directory globs, and eliminated the last fragmentation warning. Running the full verification suite confirmed every behavior contract stayed intact.
+            </p>
+          </div>
+          <div class="ex-cmd-stack">
+            <code>/clarity decouple scripts/clarity_cli/</code>
+            <code>/clarity doctor</code>
+            <code>/clarity dissect</code>
+          </div>
+        </div>
+
+        <div class="ex-split">
+          <div class="ex-terminal" aria-label="Before and after CLI directory layout">
+            <div class="ex-terminal-bar">
+              <span class="ex-terminal-title">scripts/clarity_cli/ directory evolution</span>
+              <span class="ex-pill ex-pill-ok">18 flat files → 4 layer dirs</span>
+            </div>
+            <pre class="ex-terminal-body">scripts/clarity_cli/
+├── cli.mjs              (cli-entry · thin CLI dispatcher &amp; async main)
+├── core/                (cli-core · config.mjs, ledger.mjs, scoring.mjs)
+├── analysis/            (cli-analysis · analyzers*, checker, discover,
+│                         doctor, files, fragmentation, symbols)
+├── viz/                 (cli-viz · viz_model, viz, viz_server)
+└── hooks/               (cli-hooks · hooks, hook_run, install)</pre>
+          </div>
+
+          <div class="ex-terminal" aria-label="Final agent verification session">
+            <div class="ex-terminal-bar">
+              <span class="ex-terminal-title">Agent session · /clarity doctor &amp; /clarity dissect</span>
+              <span class="ex-pill ex-pill-ok">20/20 clean · 12/12 tests</span>
+            </div>
+            <pre class="ex-terminal-body">&gt; /clarity doctor
+Healthy: 7 components · 0 waivers · 0 unowned files · 0 open findings.
+
+&gt; /clarity dissect
+Verdict: clean | Score: 20/20 | Method: fresh sub-agent
+  ownership: 4/4 · over-engineering: 4/4 · duplication: 4/4
+  simplicity: 4/4 · maintainability: 4/4
+
+Boundaries: 0 violations · 0 cycles · 0 fragmentation signals
+Verification gate: 12/12 tests passed.</pre>
+          </div>
+        </div>
+
+        <div class="ex-cta-bar">
+          <div>
+            <h3>Run the same workflow on your repository</h3>
+            <p>Install Clarity in your coding agent in under a minute, map your real component boundaries, and explore your codebase locally.</p>
+          </div>
+          <div class="ex-cta-actions">
+            <a class="btn-solid" href="../install/">Install Clarity →</a>
+            <a class="btn-ghost" href="../#commands">Browse all 15 commands</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">clarity</span>
+        <span class="footer-meta">MIT License · Open-source code health skill</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Overview</a>
+        <a href="../install/">Agent Guide</a>
+        <a href="../prompts/agent-setup.md">agent-setup.md</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Full-resolution screenshot lightbox -->
+  <div class="ex-lightbox" id="ex-lightbox" role="dialog" aria-modal="true" aria-labelledby="ex-lightbox-title" hidden>
+    <div class="ex-lightbox-card">
+      <div class="ex-lightbox-bar">
+        <span id="ex-lightbox-title" class="ex-compare-title">Screenshot preview</span>
+        <button class="btn-ghost ex-lightbox-close" id="ex-lightbox-close" type="button" aria-label="Close full-size preview">Close (Esc)</button>
+      </div>
+      <div class="ex-lightbox-body" id="ex-lightbox-body"></div>
+    </div>
+  </div>
+
+  <script src="../app.js" defer></script>
+</body>
+</html>

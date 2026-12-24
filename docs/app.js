@@ -206,7 +206,7 @@
       syntax: "/clarity init",
       desc: "Inspects the repository, drafts component ownership and architectural rules, surfaces existing shortcuts for your decision, and commits your boundaries to git.",
       when: "Run once when adding Clarity to a repository, or when major new packages are added.",
-      preview: `$ /clarity init\n\nDiscovered 4 components:\n  cli       scripts/clarity_cli/{cli,install,hooks}.mjs\n  analysis  scripts/clarity_cli/{analyzers,checker,symbols}.mjs\n  viewer    viewer/*.js, viz_model.mjs, viz_server.mjs\n  docs      docs/*, scripts/preview-docs.mjs\n\nConfirmed boundaries committed to git.`,
+      preview: `> /clarity init\n\nDiscovered 7 components:\n  cli-core      scripts/clarity_cli/core/**\n  cli-analysis  scripts/clarity_cli/analysis/**\n  cli-viz       scripts/clarity_cli/viz/**\n  cli-hooks     scripts/clarity_cli/hooks/**\n  viewer        viewer/**\n  docs          docs/**, scripts/preview-docs.mjs\n\nConfirmed boundaries committed to git.`,
       note: "Your architectural decisions now survive across new sessions and teammates.",
     },
     {
@@ -215,7 +215,7 @@
       syntax: "/clarity doctor",
       desc: "Checks boundary patterns, newly added unowned files, unused waivers, and stale open findings so your configuration stays accurate as the repo evolves.",
       when: "Run periodically or after renaming and reorganizing directories.",
-      preview: `$ /clarity doctor\n\nChecking component globs...        ok\nChecking unowned source files...   1 new file found\nChecking active waivers...         all valid\nChecking tracked open findings...  up to date`,
+      preview: `> /clarity doctor\n\nChecking component globs...        ok\nChecking unowned source files...   1 new file found\nChecking active waivers...         all valid\nChecking tracked open findings...  up to date`,
       note: "Keeps your architectural config aligned with real directory changes.",
     },
     {
@@ -224,7 +224,7 @@
       syntax: "/clarity hooks [status|on|off|reset]",
       desc: "Enables or manages optional local boundary hooks for your active coding agent and optional Git pre-commit checks, warning only when a rule breaks.",
       when: "Enable when you want immediate boundary feedback during active edits.",
-      preview: `$ /clarity hooks on\n\nWired local boundary checks for detected harness.\nOptional Git pre-commit available via:\n  /clarity hooks on --git\n\nQuiet on clean edits; warns immediately on forbidden imports.`,
+      preview: `> /clarity hooks on\n\nWired local boundary checks for detected harness.\nOptional Git pre-commit can also be enabled on request.\n\nQuiet on clean edits; warns immediately on forbidden imports.`,
       note: "Supports all 7 coding agents plus optional Git pre-commit.",
     },
     {
@@ -233,7 +233,7 @@
       syntax: "/clarity blueprint [feature]",
       desc: "Writes a short design brief agreeing on where new logic belongs, which abstractions are earned, and which boundaries stay untouched before editing code.",
       when: "Use before multi-file features or touching a sensitive core subsystem.",
-      preview: `$ /clarity blueprint "add Go symbol extraction"\n\nOwner:       analysis (scripts/clarity_cli/analyzers.mjs)\nBoundaries:  must not import viewer/ or cli.mjs\nSeams:       reuse shared path candidate resolver\nStatus:      waiting for confirmation before editing files`,
+      preview: `> /clarity blueprint "add Go symbol extraction"\n\nOwner:       analysis (scripts/clarity_cli/analysis/analyzers.mjs)\nBoundaries:  must not import viewer/ or cli.mjs\nSeams:       reuse shared path candidate resolver\nStatus:      waiting for confirmation before editing files`,
       note: "Stops architectural mistakes before a single file is modified.",
     },
     {
@@ -242,34 +242,34 @@
       syntax: "/clarity review [diff]",
       desc: "Diff gate in a fresh read-only context catching both code-health and structural regressions introduced or worsened by your branch.",
       when: "Run before opening a pull request or after a fast multi-file agent session.",
-      preview: `$ /clarity review\n\nFresh-eyes branch review (structure + code health):\n  [P0] Boundary leak in api/handler.ts -> db/client.ts\n       -> Run /clarity decouple to restore the seam.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one seam.`,
+      preview: `> /clarity review\n\nFresh-eyes branch review (structure + code health):\n  [P0] Boundary leak in api/handler.ts -> db/client.ts\n       -> Run /clarity decouple to restore the seam.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one seam.`,
       note: "Catches both structural drift and code-health debt strictly between changes.",
     },
     {
       name: "audit",
       cat: "Evaluate",
-      syntax: "/clarity audit [<target> | --all]",
-      desc: "Evaluates overall code health—duplication, over-engineering, control-flow complexity, human maintainability, misleading comments, and config hygiene.",
+      syntax: "/clarity audit [target]",
+      desc: "Evaluates overall code health: duplication, over-engineering, control-flow complexity, human maintainability, misleading comments, and config hygiene.",
       when: "Run to assess how clean, simple, and maintainable a codebase or subsystem is.",
-      preview: `$ /clarity audit --all\n\nCode health summary:\n  Duplication:       2 lockstep helpers -> /clarity extract\n  Over-engineering:  3 single-caller wrappers -> /clarity simplify\n  Maintainability:   4 opaque errors / stale comments -> /clarity polish`,
+      preview: `> /clarity audit\n\nCode health summary:\n  Duplication:       2 lockstep helpers -> /clarity extract\n  Over-engineering:  3 single-caller wrappers -> /clarity simplify\n  Maintainability:   4 opaque errors / stale comments -> /clarity polish`,
       note: "Focuses on code cleanliness, simplicity, and human maintainability.",
     },
     {
       name: "dissect",
       cat: "Evaluate",
-      syntax: "/clarity dissect [<target> | --all]",
+      syntax: "/clarity dissect [target]",
       desc: "Structural and architectural teardown examining ownership boundaries, dependency graphs, layer cycles, mixed-concern sprawl, and over-split files.",
       when: "Run when boundaries feel blurred, coupling is growing, or modules are over-split.",
-      preview: `$ /clarity dissect crates/cache\n\nStructural diagnosis:\n  Boundary leaks:      0\n  Component cycles:    1 (break edge via /clarity decouple)\n  Over-split dirs:     2 mutual sibling cycles -> /clarity defrag`,
+      preview: `> /clarity dissect crates/cache\n\nStructural diagnosis:\n  Boundary leaks:      0\n  Component cycles:    1 (break edge via /clarity decouple)\n  Over-split dirs:     2 mutual sibling cycles -> /clarity defrag`,
       note: "Focuses on ownership seams, dependencies, and module boundaries.",
     },
     {
       name: "visualize",
       cat: "Evaluate",
-      syntax: "/clarity visualize [<target> | --all]",
+      syntax: "/clarity visualize [target]",
       desc: "Opens Clarity's local interactive browser architecture viewer to inspect components, drill into file imports, and trace multi-hop function call paths.",
       when: "Run whenever you want to see how parts of your codebase actually connect.",
-      preview: `$ /clarity visualize\n\nLocal interactive viewer running on localhost:\n  Level 1: Component boundaries & dependency graph\n  Level 2: File-to-file imports inside a component\n  Level 3: Function symbols & cross-file call paths`,
+      preview: `> /clarity visualize\n\nLocal interactive viewer running on localhost:\n  Level 1: Component boundaries & dependency graph\n  Level 2: File-to-file imports inside a component\n  Level 3: Function symbols & cross-file call paths`,
       note: "Runs 100% locally in your browser with zero external services.",
     },
     {
@@ -278,7 +278,7 @@
       syntax: "/clarity fix [IDs | all]",
       desc: "Works through tracked open findings with focused, behavior-preserving edits, verifying boundary checks and your test suite before closing each item.",
       when: "Run right after a review or in a fresh session to pay down tracked findings.",
-      preview: `$ /clarity fix all\n\nResolving open finding F-01...\n  - Consolidated duplicate helper\n  - Boundary check passed\n  - Project test suite passed\n  - Marked F-01 resolved`,
+      preview: `> /clarity fix all\n\nResolving open finding C1...\n  - Consolidated duplicate helper\n  - Boundary check passed\n  - Project test suite passed\n  - Marked C1 resolved`,
       note: "Closes findings only after verification and tests succeed.",
     },
     {
@@ -287,7 +287,7 @@
       syntax: "/clarity decouple [target]",
       desc: "Untangles modules doing unrelated jobs and moves each responsibility back to its rightful owner without breaking callers.",
       when: "Use when one file or layer has quietly absorbed concerns from another domain.",
-      preview: `$ /clarity decouple scripts/preview-docs.mjs\n\nSeparated docs preview server from viewer/ internals.\n  - Removed cross-layer import\n  - Verified standalone HTTP serving\n  - 0 boundary violations remaining`,
+      preview: `> /clarity decouple scripts/preview-docs.mjs\n\nSeparated docs preview server from viewer/ internals.\n  - Removed cross-layer import\n  - Verified standalone HTTP serving\n  - 0 boundary violations remaining`,
       note: "Restores clean separation between declared components.",
     },
     {
@@ -296,7 +296,7 @@
       syntax: "/clarity defrag [target]",
       desc: "Merges over-split tiny sibling files, mutual import cycles, and pass-through re-export stubs back into cohesive modules.",
       when: "Use when an agent shattered one small feature across too many tiny files.",
-      preview: `$ /clarity defrag src/webhooks\n\nConsolidated 3 circular sibling files into webhooks/verify.ts:\n  - Removed factory.ts single-caller wrapper\n  - Eliminated hmac.ts <-> parse.ts cycle\n  - Updated callers & verified tests`,
+      preview: `> /clarity defrag src/webhooks\n\nConsolidated 3 circular sibling files into webhooks/verify.ts:\n  - Removed factory.ts single-caller wrapper\n  - Eliminated hmac.ts <-> parse.ts cycle\n  - Updated callers & verified tests`,
       note: "Turns tangled multi-file hops back into a single linear read.",
     },
     {
@@ -305,7 +305,7 @@
       syntax: "/clarity simplify [target]",
       desc: "Deletes speculative abstractions, single-caller factories, dead options, and unnecessary nesting while keeping exact behavior intact.",
       when: "Use after fast iteration leaves behind defensive wrapper layers.",
-      preview: `$ /clarity simplify src/auth\n\nSimplified control flow:\n  - Removed unused strategy wrapper (1 caller)\n  - Flattened 4-level conditional nesting\n  - Exact behavior preserved across test suite`,
+      preview: `> /clarity simplify src/auth\n\nSimplified control flow:\n  - Removed unused strategy wrapper (1 caller)\n  - Flattened 4-level conditional nesting\n  - Exact behavior preserved across test suite`,
       note: "Cuts indirection without losing clarity or edge-case safety.",
     },
     {
@@ -314,7 +314,7 @@
       syntax: "/clarity extract [target]",
       desc: "Consolidates copy-pasted validation, parsing, or path resolution into one shared seam and updates every caller in lockstep.",
       when: "Use when the same helper is drifting across two or more modules.",
-      preview: `$ /clarity extract relativeCandidates\n\nExtracted shared helper into scripts/clarity_cli/files.mjs:\n  - Updated scripts/clarity_cli/checker.mjs\n  - Updated scripts/clarity_cli/viz_model.mjs\n  - Verified CLI test suite`,
+      preview: `> /clarity extract relativeCandidates\n\nExtracted shared helper into scripts/clarity_cli/analysis/files.mjs:\n  - Updated scripts/clarity_cli/analysis/checker.mjs\n  - Updated scripts/clarity_cli/viz/viz_model.mjs\n  - Verified CLI test suite`,
       note: "Eliminates silent divergence between duplicated helpers.",
     },
     {
@@ -323,16 +323,16 @@
       syntax: "/clarity polish [target]",
       desc: "Tightens misleading names, opaque parameters, stale comments, and vague error messages so future debugging is straightforward.",
       when: "Use as a final readability pass before merging.",
-      preview: `$ /clarity polish scripts/clarity_cli/checker.mjs\n\nReadability pass complete:\n  - Clarified ambiguous variable names\n  - Added actionable file path context to error messages\n  - Tests unchanged and passing`,
+      preview: `> /clarity polish scripts/clarity_cli/analysis/checker.mjs\n\nReadability pass complete:\n  - Clarified ambiguous variable names\n  - Added actionable file path context to error messages\n  - Tests unchanged and passing`,
       note: "Makes the code legible to the next engineer opening it at 2am.",
     },
     {
       name: "waive",
       cat: "Act",
-      syntax: '/clarity waive <ID> --reason "..."',
+      syntax: '/clarity waive <ID> "<reason>"',
       desc: "Records an explicit, user-confirmed architectural exception in git so future reviews and hooks respect the decision transparently.",
       when: "Use when a temporary bridge or deliberate trade-off is the right engineering call.",
-      preview: `$ /clarity waive F-04 --reason "Temporary migration bridge until v2 cutover"\n\nRecorded explicit waiver in git.\nFuture reviews and boundary hooks will honor this decision.`,
+      preview: `> /clarity waive C4 "Temporary migration bridge until v2 cutover"\n\nRecorded explicit waiver in git.\nFuture reviews and boundary hooks will honor this decision.`,
       note: "Makes deliberate exceptions visible instead of silencing checks globally.",
     },
   ];
@@ -514,9 +514,9 @@
         showPreview: true,
       },
       installer: {
-        html: `<span class="code-strip-prefix">$</span>npx github:ctxswitch/clarity install`,
+        html: `<span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install`,
         hint: "Run in your terminal to detect coding tools, pick project or global scope, and wire optional hooks:",
-        trust: "Requires Node.js 18+ · Interactive setup",
+        trust: "Requires Node.js 18+ · Update anytime with npx @ctxswitch/clarity@latest update",
         copyLabel: "Copy",
         stripPrefix: true,
         showPreview: false,
@@ -566,8 +566,8 @@
     const termCopyBtn = document.querySelector('[data-copy-target="term-install-cmd"]');
     const TERM_OPTIONS = {
       installer: {
-        html: `<span class="code-strip-prefix">$</span>npx github:ctxswitch/clarity install`,
-        hint: "Detects your coding tools, lets you pick project or global scope, and optionally wires boundary hooks.",
+        html: `<span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install`,
+        hint: "Detects your coding tools, lets you pick project or global scope, and optionally wires boundary hooks. Update anytime with npx @ctxswitch/clarity@latest update.",
       },
       npx: {
         html: `<span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity`,
@@ -601,6 +601,115 @@
     );
   }
 
+  function initExampleCompare() {
+    const lightbox = document.getElementById("ex-lightbox");
+    const lbBody = document.getElementById("ex-lightbox-body");
+    const lbTitle = document.getElementById("ex-lightbox-title");
+    const lbClose = document.getElementById("ex-lightbox-close");
+    let returnFocus = null;
+
+    function openLightbox(shots, title) {
+      if (!lightbox || !lbBody || !shots || shots.length === 0) return;
+      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      lbBody.innerHTML = "";
+      lbBody.classList.toggle("is-split", shots.length > 1);
+      for (const shot of shots) {
+        const wrap = document.createElement("div");
+        wrap.className = "ex-lightbox-shot";
+        if (shot.badge) {
+          const tag = document.createElement("span");
+          tag.className = `ex-shot-badge ${shot.badgeCls || ""}`.trim();
+          tag.textContent = shot.badge;
+          wrap.appendChild(tag);
+        }
+        const img = document.createElement("img");
+        img.src = shot.src;
+        img.alt = shot.alt || title || "Architecture screenshot";
+        wrap.appendChild(img);
+        lbBody.appendChild(wrap);
+      }
+      if (lbTitle) lbTitle.textContent = title || shots[0].alt || "Screenshot preview";
+      lightbox.hidden = false;
+      requestAnimationFrame(() => lbClose?.focus());
+    }
+
+    function closeLightbox() {
+      if (!lightbox || lightbox.hidden) return;
+      lightbox.hidden = true;
+      if (returnFocus && returnFocus.isConnected) returnFocus.focus();
+      returnFocus = null;
+    }
+
+    if (lightbox) {
+      lbClose?.addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", (e) => {
+        if (e.target === lightbox) closeLightbox();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !lightbox.hidden) {
+          e.preventDefault();
+          closeLightbox();
+        }
+      });
+    }
+
+    document.querySelectorAll("[data-compare]").forEach((fig) => {
+      const stage = fig.querySelector(".ex-compare-stage");
+      const caption = fig.querySelector("[data-compare-caption]");
+      const titleEl = fig.querySelector(".ex-compare-title");
+      const zoomBtn = fig.querySelector("[data-zoom-trigger]");
+      if (!stage) return;
+
+      fig.querySelectorAll("[data-compare-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.compareMode;
+          const tablist = btn.closest('[role="tablist"]');
+          if (tablist) syncTablistState(tablist, btn);
+          stage.dataset.mode = mode;
+          if (caption) {
+            const nextCap = stage.getAttribute(`data-caption-${mode}`);
+            if (nextCap) caption.textContent = nextCap;
+          }
+        });
+      });
+
+      const describeShot = (shotEl) => {
+        const img = shotEl?.querySelector("img");
+        if (!img) return null;
+        const badgeEl = shotEl.querySelector(".ex-shot-badge");
+        const isAfter = shotEl.classList.contains("ex-shot-after");
+        return {
+          src: img.getAttribute("src"),
+          alt: img.alt,
+          label: isAfter ? "After" : "Before",
+          badge: badgeEl ? badgeEl.textContent.trim() : isAfter ? "After" : "Before",
+          badgeCls: badgeEl ? badgeEl.className.replace(/\bex-shot-badge\b/g, "").trim() : "",
+        };
+      };
+
+      const baseTitle = (titleEl?.textContent || "").trim();
+      fig.querySelectorAll(".ex-shot").forEach((shotEl) => {
+        const img = shotEl.querySelector("img");
+        img?.addEventListener("click", () => {
+          const shot = describeShot(shotEl);
+          if (shot) openLightbox([shot], baseTitle ? `${baseTitle} — ${shot.label}` : shot.alt);
+        });
+      });
+
+      zoomBtn?.addEventListener("click", () => {
+        const mode = stage.dataset.mode || "before";
+        const beforeShot = describeShot(fig.querySelector(".ex-shot-before"));
+        const afterShot = describeShot(fig.querySelector(".ex-shot-after"));
+        if (mode === "split" && beforeShot && afterShot) {
+          openLightbox([beforeShot, afterShot], baseTitle ? `${baseTitle} — Before & After` : "Before & After");
+        } else {
+          const shot = mode === "after" ? afterShot : beforeShot;
+          if (shot) openLightbox([shot], baseTitle ? `${baseTitle} — ${shot.label}` : shot.alt);
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initMobileNav();
     initTablists();
@@ -608,5 +717,6 @@
     initWorkbench();
     initAccordion();
     initInstallControls();
+    initExampleCompare();
   });
 })();

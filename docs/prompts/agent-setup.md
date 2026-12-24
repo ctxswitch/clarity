@@ -26,13 +26,13 @@ Identify the active coding agent (`antigravity`, `claude`, `codex`, `cursor`, `g
 
 ```bash
 # Project-local install (add --hooks if the user opted into boundary hooks):
-npx --yes github:ctxswitch/clarity install -y --providers=<agent> --scope=project
+npx --yes @ctxswitch/clarity@latest install -y --providers=<agent> --scope=project
 
 # Or global install (all agents except GitHub Copilot, which is project-only):
-npx --yes github:ctxswitch/clarity install -y --providers=<agent> --scope=global
+npx --yes @ctxswitch/clarity@latest install -y --providers=<agent> --scope=global
 ```
 
-*(Fallback if `npx github:ctxswitch/clarity` is unavailable: `npx skills add ctxswitch/clarity` for project-local or `npx skills add ctxswitch/clarity -g` for global.)*
+*(Fallback if npm is unavailable: `npx skills add ctxswitch/clarity` for project-local or `npx skills add ctxswitch/clarity -g` for global.)*
 
 The installer copies only the skill files (`SKILL.md`, `reference/`, `scripts/`, `viewer/`) into the exact skill directory for the active harness (never leaving a nested `.git/` directory):
 - **Antigravity:** `.agents/skills/clarity` (project) · `~/.gemini/config/skills/clarity` (global)

@@ -28,6 +28,7 @@
         <a href="../#drift">What it catches</a>
         <a href="../#commands">Commands</a>
         <a href="../#workflow">Workflow</a>
+        <a href="../example/">Walkthrough</a>
         <a href="./" class="active" aria-current="page">Agent Guide</a>
       </nav>
 
@@ -54,6 +55,7 @@
         <a href="../#drift">What it catches</a>
         <a href="../#commands">Commands</a>
         <a href="../#workflow">Workflow</a>
+        <a href="../example/">Walkthrough</a>
         <a href="#hooks">Supported agents</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -99,7 +101,7 @@
 
 1. Verify Node.js 18+ is available (`node -v`).
 2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes github:ctxswitch/clarity install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+3. Run `npx --yes @ctxswitch/clarity@latest install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
 5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
           </div>
@@ -128,7 +130,7 @@
 
             <div id="term-install-panel" role="tabpanel" aria-labelledby="tab-term-installer">
               <div class="code-strip">
-                <pre class="code-strip-cmd" id="term-install-cmd"><span class="code-strip-prefix">$</span>npx github:ctxswitch/clarity install</pre>
+                <pre class="code-strip-cmd" id="term-install-cmd"><span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install</pre>
                 <button class="strip-copy copy-trigger" type="button" data-copy-target="term-install-cmd" data-strip-prefix="true" data-default-label="Copy">
                   <span class="copy-label">Copy</span>
                 </button>
@@ -199,7 +201,7 @@
               <tr>
                 <td><strong>Git pre-commit</strong></td>
                 <td>Automatic on <code>git commit</code></td>
-                <td>Opt-in via <code>/clarity hooks on --git</code></td>
+                <td>Opt-in via <code>/clarity hooks on</code> (include Git pre-commit)</td>
               </tr>
             </tbody>
           </table>
@@ -259,6 +261,7 @@
       </div>
       <div class="footer-links">
         <a href="../">Overview</a>
+        <a href="../example/">Walkthrough</a>
         <a href="../prompts/agent-setup.md">agent-setup.md</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>

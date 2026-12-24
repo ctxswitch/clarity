@@ -28,6 +28,7 @@
         <a href="#drift">What it catches</a>
         <a href="#commands">Commands</a>
         <a href="#workflow">Workflow</a>
+        <a href="./example/">Walkthrough</a>
         <a href="./install/">Agent Guide</a>
       </nav>
 
@@ -53,6 +54,7 @@
         <a href="#drift">What it catches</a>
         <a href="#commands">Commands</a>
         <a href="#workflow">Workflow</a>
+        <a href="./example/">Walkthrough</a>
         <a href="./install/">Agent Guide</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -128,7 +130,7 @@
 
 1. Verify Node.js 18+ is available (`node -v`).
 2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes github:ctxswitch/clarity install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+3. Run `npx --yes @ctxswitch/clarity@latest install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
 5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
               </div>
@@ -287,7 +289,7 @@
               </button>
               <div class="accordion-body" id="step-body-3" hidden>
                 <p class="install-hint">
-                  Turn on local hooks anytime with <code>/clarity hooks on</code> (and <code>--git</code> for Git pre-commit). Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
+                  Turn on local hooks anytime with <code>/clarity hooks on</code> (and ask to include Git pre-commit if desired). Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
                 </p>
               </div>
             </div>
@@ -297,7 +299,7 @@
         <div class="capabilities-row">
           <div class="cap-item">
             <h3>Local architecture viewer</h3>
-            <p>Run <code>/clarity visualize</code> to explore component boundaries, file-to-file imports, and function call paths across Rust, TypeScript/JS, Go, and Python locally in your browser.</p>
+            <p>Run <code>/clarity visualize</code> to explore component boundaries, file-to-file imports, and function call paths across Rust, TypeScript/JS, Go, and Python locally in your browser. <a class="guide-link" href="./example/">See a real walkthrough →</a></p>
           </div>
           <div class="cap-item">
             <h3>Explicit, tracked waivers</h3>
@@ -315,6 +317,7 @@
         <span class="footer-meta">MIT License · Open-source code health skill</span>
       </div>
       <div class="footer-links">
+        <a href="./example/">Walkthrough</a>
         <a href="./install/">Agent Installation</a>
         <a href="./prompts/agent-setup.md">agent-setup.md</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
