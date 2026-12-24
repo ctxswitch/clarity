@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Installation — Clarity</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%23f1f5f9'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%237c93ff'/%3E%3C/svg%3E" />
+  <meta name="description" content="Install Clarity in your AI coding agent with a one-line setup prompt, Interactive CLI, Skills CLI, or git submodule." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z" fill="currentColor" />
+          <path d="M19.8 6.4L14.2 12L19.8 17.6V6.4Z" fill="var(--accent-mark)" />
+        </svg>
+        <span class="brand-name">clarity</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="../#drift">What it catches</a>
+        <a href="../#commands">Commands</a>
+        <a href="../#workflow">Workflow</a>
+        <a href="./" class="active" aria-current="page">Agent Guide</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-toggle" href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+        </a>
+        <a class="header-cta" href="../">← Overview</a>
+        <button id="mobile-menu-toggle" class="icon-toggle mobile-menu-btn" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation menu">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="container mobile-nav-inner">
+        <a href="../">Overview</a>
+        <a href="../#drift">What it catches</a>
+        <a href="../#commands">Commands</a>
+        <a href="../#workflow">Workflow</a>
+        <a href="#hooks">Supported agents</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1 class="hero-title">Let your agent install Clarity.</h1>
+        <p class="hero-lede">
+          Paste one setup prompt inside your coding agent to install Clarity into the right skill directory, or run the local installer from your terminal. Requires Node.js 18+.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-tinted" id="agent-prompt">
+      <div class="container">
+        <div class="install-grid">
+          <div class="install-intro">
+            <h2 class="section-title">Prompt-style setup</h2>
+            <p class="section-sub">
+              Works inside Claude Code, Antigravity, Codex, Cursor, Gemini CLI, GitHub Copilot, and Grok Build. Your agent checks Node.js 18+, asks for project or global scope, verifies the CLI, and never edits application source code.
+            </p>
+          </div>
+
+          <div class="install-panel">
+            <div class="code-strip">
+              <pre class="code-strip-cmd" id="page-agent-prompt">Set up Clarity for me by running this and following the steps it prints: curl -fsSL <span class="code-strip-url">https://<wbr>ctxswitch.github.io/<wbr>clarity/<wbr>prompts/<wbr>agent-setup.md</span></pre>
+              <button class="strip-copy copy-trigger" type="button" data-copy-target="page-agent-prompt" data-default-label="Copy prompt">
+                <span class="copy-label">Copy prompt</span>
+              </button>
+            </div>
+
+            <div class="install-foot-row">
+              <button class="quiet-link-btn" id="toggle-prompt-preview" type="button" aria-expanded="false" aria-controls="prompt-preview-box">
+                Inspect exact instructions in agent-setup.md ▾
+              </button>
+              <a class="quiet-link" href="../prompts/agent-setup.md" target="_blank" rel="noopener">Open raw file ↗</a>
+            </div>
+
+            <pre class="preview-drawer" id="prompt-preview-box"># Clarity — Agent Setup Instructions
+
+1. Verify Node.js 18+ is available (`node -v`).
+2. Confirm project-local or global scope (and optional boundary hooks).
+3. Run `npx --yes github:ctxswitch/clarity install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
+5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="terminal-install">
+      <div class="container">
+        <div class="install-grid">
+          <div class="install-intro">
+            <h2 class="section-title">Terminal &amp; team setup</h2>
+            <p class="section-sub">
+              Prefer installing from your shell, or pinning one exact revision for the whole team? Choose an option on the right.
+            </p>
+          </div>
+
+          <div class="install-panel">
+            <div class="install-tabs-row">
+              <div class="mini-tabs" role="tablist" aria-label="Terminal install option">
+                <button class="mini-tab active" id="tab-term-installer" role="tab" aria-selected="true" aria-controls="term-install-panel" data-term-tab="installer" type="button">Interactive CLI</button>
+                <button class="mini-tab" id="tab-term-npx" role="tab" aria-selected="false" aria-controls="term-install-panel" tabindex="-1" data-term-tab="npx" type="button">Skills CLI</button>
+                <button class="mini-tab" id="tab-term-submodule" role="tab" aria-selected="false" aria-controls="term-install-panel" tabindex="-1" data-term-tab="submodule" type="button">Git submodule</button>
+              </div>
+            </div>
+
+            <div id="term-install-panel" role="tabpanel" aria-labelledby="tab-term-installer">
+              <div class="code-strip">
+                <pre class="code-strip-cmd" id="term-install-cmd"><span class="code-strip-prefix">$</span>npx github:ctxswitch/clarity install</pre>
+                <button class="strip-copy copy-trigger" type="button" data-copy-target="term-install-cmd" data-strip-prefix="true" data-default-label="Copy">
+                  <span class="copy-label">Copy</span>
+                </button>
+              </div>
+              <p class="install-hint" id="term-install-hint">
+                Detects your coding tools, lets you pick project or global scope, and optionally wires boundary hooks.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tinted" id="hooks">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Supported agents and optional hooks.</h2>
+          <p class="section-sub">
+            Once boundaries are committed, run <code>/clarity hooks on</code> for automatic local boundary checks while editing or before committing.
+          </p>
+        </div>
+
+        <div class="table-scroll">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Coding tool</th>
+                <th>How to invoke</th>
+                <th>Optional boundary hooks</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Claude Code</strong></td>
+                <td><code>/clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Antigravity</strong></td>
+                <td><code>/clarity</code> or natural request</td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Codex</strong></td>
+                <td><code>$clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Cursor</strong></td>
+                <td><code>/clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Gemini CLI</strong></td>
+                <td><code>/clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>GitHub Copilot</strong></td>
+                <td><code>/clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Grok Build</strong></td>
+                <td><code>/clarity &lt;command&gt;</code></td>
+                <td>Supported via <code>/clarity hooks on</code></td>
+              </tr>
+              <tr>
+                <td><strong>Git pre-commit</strong></td>
+                <td>Automatic on <code>git commit</code></td>
+                <td>Opt-in via <code>/clarity hooks on --git</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Reload your agent, then start with three commands.</h2>
+        </div>
+
+        <div class="first-three-grid">
+          <div class="first-three-item">
+            <h3>Map boundaries</h3>
+            <p>Scans your repository, drafts component ownership, flags existing shortcuts for your decision, and commits rules to git.</p>
+            <div class="inline-cmd">
+              <code>/clarity init</code>
+              <button class="quiet-copy copy-trigger" type="button" data-copy-literal="/clarity init" data-default-label="Copy" aria-label="Copy /clarity init">
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="first-three-item">
+            <h3>Explore the map</h3>
+            <p>Opens the local interactive architecture viewer so you can drill from components down to files and function call paths.</p>
+            <div class="inline-cmd">
+              <code>/clarity visualize</code>
+              <button class="quiet-copy copy-trigger" type="button" data-copy-literal="/clarity visualize" data-default-label="Copy" aria-label="Copy /clarity visualize">
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="first-three-item">
+            <h3>Review your branch</h3>
+            <p>Runs an independent review of your current diff in a fresh context and gives you a concrete, ordered cleanup list.</p>
+            <div class="inline-cmd">
+              <code>/clarity review</code>
+              <button class="quiet-copy copy-trigger" type="button" data-copy-literal="/clarity review" data-default-label="Copy" aria-label="Copy /clarity review">
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">clarity</span>
+        <span class="footer-meta">MIT License · Open-source code health skill</span>
+      </div>
+      <div class="footer-links">
+        <a href="../">Overview</a>
+        <a href="../prompts/agent-setup.md">agent-setup.md</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../app.js" defer></script>
+</body>
+</html>

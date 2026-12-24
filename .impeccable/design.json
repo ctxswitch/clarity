@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "Clarity Architectural Precision",
+  "mode": "persuade",
+  "surfaces": ["docs/index.html", "docs/install/index.html"],
+  "tokens": {
+    "light": {
+      "bg": "#ffffff",
+      "bgTinted": "#f2f5f9",
+      "surface": "#ffffff",
+      "surfaceMuted": "#eef2f7",
+      "ink": "#0f172a",
+      "inkSecondary": "#3f4b5c",
+      "inkMuted": "#566476",
+      "accent": "#2740c7",
+      "danger": "#c4283b",
+      "warn": "#9a3412",
+      "ok": "#0d7a5f",
+      "codeBg": "#0f141d",
+      "codeInk": "#eef2f7"
+    },
+    "dark": {
+      "bg": "#0c1017",
+      "bgTinted": "#111722",
+      "surface": "#141b27",
+      "surfaceMuted": "#1b2434",
+      "ink": "#f1f5f9",
+      "inkSecondary": "#c1cbd8",
+      "inkMuted": "#92a0b2",
+      "accent": "#7c93ff",
+      "danger": "#fb7185",
+      "warn": "#fbbf24",
+      "ok": "#34d399",
+      "codeBg": "#080b10",
+      "codeInk": "#eef2f7"
+    },
+    "typography": {
+      "display": "Schibsted Grotesk",
+      "sans": "Public Sans",
+      "mono": "JetBrains Mono"
+    }
+  }
+}

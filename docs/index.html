@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clarity — Architecture and Code Health for Coding Agents</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%23f1f5f9'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%237c93ff'/%3E%3C/svg%3E" />
+  <meta name="description" content="Commit component boundaries to git, review diffs with fresh eyes, and run fifteen targeted structural commands across Rust, TypeScript, Go, and Python." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z" fill="currentColor" />
+          <path d="M19.8 6.4L14.2 12L19.8 17.6V6.4Z" fill="var(--accent-mark)" />
+        </svg>
+        <span class="brand-name">clarity</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#drift">What it catches</a>
+        <a href="#commands">Commands</a>
+        <a href="#workflow">Workflow</a>
+        <a href="./install/">Agent Guide</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-toggle" href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+        </a>
+        <a class="header-cta" href="./install/">Install Guide</a>
+        <button id="mobile-menu-toggle" class="icon-toggle mobile-menu-btn" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation menu">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation" hidden>
+      <div class="container mobile-nav-inner">
+        <a href="#drift">What it catches</a>
+        <a href="#commands">Commands</a>
+        <a href="#workflow">Workflow</a>
+        <a href="./install/">Agent Guide</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ===================================================================
+         HERO — Direct Pitch + Working Prompt-First Install & First 3 Commands
+         =================================================================== -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy-col">
+            <h1 class="hero-title">Keep AI-written code clean past week three.</h1>
+            <p class="hero-lede">
+              Clarity commits component boundaries to git, reviews branch diffs in a fresh context, and gives your coding agent fifteen exact refactoring verbs instead of "clean this up."
+            </p>
+
+            <dl class="hero-specs">
+              <div class="spec-line">
+                <dt>Agents</dt>
+                <dd>Claude Code, Antigravity, Codex, Cursor, Gemini CLI, Copilot, Grok Build</dd>
+              </div>
+              <div class="spec-line">
+                <dt>Languages</dt>
+                <dd>Rust, TypeScript / JS, Go, Python · Node.js 18+ · MIT</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="hero-install-col">
+            <div class="install-box" aria-label="Install Clarity">
+              <div class="install-box-top">
+                <div class="seg-tabs" role="tablist" aria-label="Installation method">
+                  <button class="seg-btn active" id="tab-install-prompt" role="tab" aria-selected="true" aria-controls="hero-install-panel" data-install-tab="prompt" type="button">Agent prompt</button>
+                  <button class="seg-btn" id="tab-install-installer" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="installer" type="button">CLI</button>
+                  <button class="seg-btn" id="tab-install-npx" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="npx" type="button">Skills CLI</button>
+                  <button class="seg-btn" id="tab-install-submodule" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="submodule" type="button">Submodule</button>
+                </div>
+                <a class="guide-link" href="./install/">Full guide →</a>
+              </div>
+
+              <div class="install-box-body" id="hero-install-panel" role="tabpanel" aria-labelledby="tab-install-prompt">
+                <p class="install-hint" id="hero-install-hint">
+                  Paste into Claude Code, Antigravity, Codex, Cursor, Gemini CLI, Copilot, or Grok Build:
+                </p>
+
+                <div class="code-strip">
+                  <pre class="code-strip-cmd" id="hero-install-cmd">Set up Clarity for me by running this and following the steps it prints: curl -fsSL <span class="code-strip-url">https://<wbr>ctxswitch.github.io/<wbr>clarity/<wbr>prompts/<wbr>agent-setup.md</span></pre>
+                  <button class="strip-copy-icon copy-trigger" type="button" data-copy-target="hero-install-cmd" data-copy-icon="true" data-default-label="Copy prompt" aria-label="Copy prompt" title="Copy prompt">
+                    <svg class="icon-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                    <svg class="icon-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="install-foot-row">
+                  <span class="install-safety" id="hero-trust-note">Checks Node.js 18+ · Confirms scope first · Never edits app code</span>
+                  <div class="install-foot-actions">
+                    <button class="quiet-link-btn" id="hero-preview-toggle" type="button" aria-expanded="false" aria-controls="hero-preview-drawer">
+                      Inspect prompt ▾
+                    </button>
+                    <a class="quiet-link" href="./prompts/agent-setup.md" target="_blank" rel="noopener">Raw ↗</a>
+                  </div>
+                </div>
+
+                <pre class="preview-drawer" id="hero-preview-drawer"># Clarity — Agent Setup Instructions
+
+1. Verify Node.js 18+ is available (`node -v`).
+2. Confirm project-local or global scope (and optional boundary hooks).
+3. Run `npx --yes github:ctxswitch/clarity install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
+5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
+              </div>
+
+              <div class="quickstart-strip">
+                <div class="qs-item">
+                  <code>/clarity init</code>
+                  <span>Map &amp; commit boundaries</span>
+                </div>
+                <div class="qs-item">
+                  <code>/clarity review</code>
+                  <span>Fresh-eyes diff check</span>
+                </div>
+                <div class="qs-item">
+                  <code>/clarity visualize</code>
+                  <span>Local architecture map</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 1 — What Clarity catches
+         =================================================================== -->
+    <section class="section section-tinted" id="drift">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">What Clarity catches before it compounds.</h2>
+          <p class="section-sub">
+            Four structural failure modes coding agents introduce while shipping fast, paired with the exact command that resolves each one.
+          </p>
+        </div>
+
+        <div class="drift-grid">
+          <article class="drift-card">
+            <div class="drift-card-top">
+              <span class="drift-flag">Cross-layer leak</span>
+              <button class="inline-cmd-link" type="button" data-jump-cmd="decouple">/clarity decouple</button>
+            </div>
+            <h3>Blurred component ownership</h3>
+            <p>
+              An agent imports a database client, internal helper, or another subsystem directly from a route or UI layer because it is the shortest path. Boundary rules flag the forbidden edge immediately, and <code>decouple</code> moves the logic back to its owning module.
+            </p>
+          </article>
+
+          <article class="drift-card">
+            <div class="drift-card-top">
+              <span class="drift-flag">Fragmentation &amp; cycles</span>
+              <button class="inline-cmd-link" type="button" data-jump-cmd="defrag">/clarity defrag</button>
+            </div>
+            <h3>Over-split sibling files</h3>
+            <p>
+              One small feature gets split into tiny mutually importing files and pass-through re-export stubs. <code>defrag</code> consolidates circular siblings back into a cohesive file you can read top to bottom.
+            </p>
+          </article>
+
+          <article class="drift-card">
+            <div class="drift-card-top">
+              <span class="drift-flag">Speculative indirection</span>
+              <button class="inline-cmd-link" type="button" data-jump-cmd="simplify">/clarity simplify</button>
+            </div>
+            <h3>Single-caller wrappers</h3>
+            <p>
+              Factories, interfaces, and defensive wrapper layers accumulate with only one caller and no second implementation. <code>simplify</code> removes unearned abstraction and flattens control flow without changing behavior.
+            </p>
+          </article>
+
+          <article class="drift-card">
+            <div class="drift-card-top">
+              <span class="drift-flag">Duplicated logic</span>
+              <button class="inline-cmd-link" type="button" data-jump-cmd="extract">/clarity extract</button>
+            </div>
+            <h3>Copy-pasted helpers drifting apart</h3>
+            <p>
+              Two modules independently implement the same validation, parsing, or path resolution until one changes and the other silently breaks. <code>extract</code> consolidates both onto one shared seam and updates every caller in lockstep.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 2 — Interactive 15-Command Workbench
+         =================================================================== -->
+    <section class="section" id="commands">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Fifteen commands, one shared vocabulary.</h2>
+          <p class="section-sub">
+            Instead of telling an agent to "clean this up," pick the exact structural job. Select any command to inspect what it runs and produces. In Codex, invoke commands with <code>$clarity</code>.
+          </p>
+        </div>
+
+        <div class="workbench">
+          <nav class="workbench-rail" id="wb-dock" aria-label="All fifteen Clarity commands"></nav>
+
+          <div class="workbench-main">
+            <div class="workbench-inspector" id="wb-inspector" aria-live="polite"></div>
+            <div class="workbench-stage" id="wb-stage" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 3 — Workflow & Capabilities
+         =================================================================== -->
+    <section class="section section-tinted" id="workflow">
+      <div class="container">
+        <div class="install-grid">
+          <div class="install-intro">
+            <h2 class="section-title">How it stays intact across sessions.</h2>
+            <p class="section-sub">
+              Architectural decisions should live in git, not disappear when a chat window closes.
+            </p>
+            <p class="install-note">
+              <a class="inline-accent-link" href="./install/">Read the Agent Installation Guide →</a>
+            </p>
+          </div>
+
+          <div class="install-steps">
+            <div class="accordion-item open" data-accordion-item>
+              <button class="accordion-trigger" type="button" aria-expanded="true" aria-controls="step-body-1">
+                <span class="step-badge">1</span>
+                <span class="step-heading">Map component boundaries once</span>
+                <span class="step-chevron" aria-hidden="true">−</span>
+              </button>
+              <div class="accordion-body" id="step-body-1">
+                <p class="install-hint">
+                  Run <code>/clarity init</code> to scan the repo, confirm which components own what, and commit architectural rules into version control. Every future session starts with the same map.
+                </p>
+              </div>
+            </div>
+
+            <div class="accordion-item" data-accordion-item>
+              <button class="accordion-trigger" type="button" aria-expanded="false" aria-controls="step-body-2">
+                <span class="step-badge">2</span>
+                <span class="step-heading">Review diffs in a clean context</span>
+                <span class="step-chevron" aria-hidden="true">+</span>
+              </button>
+              <div class="accordion-body" id="step-body-2" hidden>
+                <p class="install-hint">
+                  <code>/clarity review</code> runs in a separate context from the session that wrote the code, flagging boundary violations, cycles, and duplication honestly with an ordered fix list.
+                </p>
+              </div>
+            </div>
+
+            <div class="accordion-item" data-accordion-item>
+              <button class="accordion-trigger" type="button" aria-expanded="false" aria-controls="step-body-3">
+                <span class="step-badge">3</span>
+                <span class="step-heading">Guard edits with optional local hooks</span>
+                <span class="step-chevron" aria-hidden="true">+</span>
+              </button>
+              <div class="accordion-body" id="step-body-3" hidden>
+                <p class="install-hint">
+                  Turn on local hooks anytime with <code>/clarity hooks on</code> (and <code>--git</code> for Git pre-commit). Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="capabilities-row">
+          <div class="cap-item">
+            <h3>Local architecture viewer</h3>
+            <p>Run <code>/clarity visualize</code> to explore component boundaries, file-to-file imports, and function call paths across Rust, TypeScript/JS, Go, and Python locally in your browser.</p>
+          </div>
+          <div class="cap-item">
+            <h3>Explicit, tracked waivers</h3>
+            <p>When a temporary bridge is the right call, <code>/clarity waive</code> records the rationale in git so future reviews and hooks respect the decision instead of repeating the warning.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">clarity</span>
+        <span class="footer-meta">MIT License · Open-source code health skill</span>
+      </div>
+      <div class="footer-links">
+        <a href="./install/">Agent Installation</a>
+        <a href="./prompts/agent-setup.md">agent-setup.md</a>
+        <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

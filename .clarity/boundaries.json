@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "base_branch": "main",
+  "ignore_paths": [
+    ".git/**",
+    ".clarity/**",
+    ".agents/**",
+    ".gemini/**",
+    ".impeccable/**",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**"
+  ],
+  "verify_commands": [
+    "node --test scripts/tests/clarity.test.mjs"
+  ],
+  "rules": [
+    {
+      "id": "no-docs-viewer-coupling",
+      "name": "No Docs / Viewer Coupling",
+      "statement": "The static landing site and its local preview script (docs) must never import or depend on Clarity's architecture viewer (viewer) or CLI modules, and vice versa.",
+      "applies_to": ["docs", "viewer"]
+    },
+    {
+      "id": "layered-cli-dag",
+      "name": "Layered CLI DAG",
+      "statement": "CLI modules flow strictly downward (cli-entry -> cli-viz / cli-hooks -> cli-analysis -> cli-core) with zero upward imports or component cycles.",
+      "applies_to": ["cli-core", "cli-analysis", "cli-viz", "cli-hooks", "cli-entry"]
+    },
+    {
+      "id": "zero-dep-offline-viewer",
+      "name": "Zero-Dependency Offline Viewer",
+      "statement": "Browser viewer code (viewer) stays zero-dependency, browser-safe, and free of Node CLI imports so loopback HTTP and offline file:// snapshots work identically.",
+      "applies_to": ["viewer"]
+    }
+  ],
+  "components": [
+    {
+      "name": "cli-core",
+      "paths": [
+        "scripts/clarity_cli/config.mjs",
+        "scripts/clarity_cli/ledger.mjs",
+        "scripts/clarity_cli/scoring.mjs"
+      ],
+      "owns": "Boundary config loading and glob matching, ledger persistence, and deterministic scoring.",
+      "must_not_know": "Source analyzers, graph visualization server, harness hooks, CLI argument parsing, browser viewer, or docs site.",
+      "forbid_imports": ["cli-analysis", "cli-viz", "cli-hooks", "cli-entry", "viewer", "docs"]
+    },
+    {
+      "name": "cli-analysis",
+      "paths": [
+        "scripts/clarity_cli/analyzers.mjs",
+        "scripts/clarity_cli/analyzers_rust.mjs",
+        "scripts/clarity_cli/files.mjs",
+        "scripts/clarity_cli/checker.mjs",
+        "scripts/clarity_cli/fragmentation.mjs",
+        "scripts/clarity_cli/discover.mjs",
+        "scripts/clarity_cli/doctor.mjs",
+        "scripts/clarity_cli/symbols.mjs"
+      ],
+      "owns": "Language import/symbol extraction, boundary and cycle checking, fragmentation detection, repo discovery, and config doctor.",
+      "must_not_know": "Visualization HTTP server, harness hook installers, CLI entrypoint wiring, browser viewer, or docs site.",
+      "forbid_imports": ["cli-viz", "cli-hooks", "cli-entry", "viewer", "docs"]
+    },
+    {
+      "name": "cli-viz",
+      "paths": [
+        "scripts/clarity_cli/viz_model.mjs",
+        "scripts/clarity_cli/viz.mjs",
+        "scripts/clarity_cli/viz_server.mjs"
+      ],
+      "owns": "Multi-level architecture visualization model builder, offline graph.js exporter, and loopback HTTP viewer server.",
+      "must_not_know": "Hook installers, CLI entrypoint wiring, or the docs landing site.",
+      "forbid_imports": ["cli-hooks", "cli-entry", "docs"]
+    },
+    {
+      "name": "cli-hooks",
+      "paths": [
+        "scripts/clarity_cli/hooks.mjs",
+        "scripts/clarity_cli/hook_run.mjs",
+        "scripts/clarity_cli/install.mjs"
+      ],
+      "owns": "Agent harness and Git hook installation, fast P0 hook evaluation, and skill installation/linking.",
+      "must_not_know": "Visualization server/model, CLI entrypoint wiring, browser viewer, or docs site.",
+      "forbid_imports": ["cli-viz", "cli-entry", "viewer", "docs"]
+    },
+    {
+      "name": "cli-entry",
+      "paths": [
+        "scripts/clarity_cli/cli.mjs"
+      ],
+      "owns": "Thin CLI argument parsing, output formatting, and subcommand dispatch.",
+      "must_not_know": "Browser viewer DOM logic or static docs site code.",
+      "forbid_imports": ["viewer", "docs"],
+      "entrypoints": ["scripts/clarity_cli/cli.mjs"]
+    },
+    {
+      "name": "viewer",
+      "paths": [
+        "viewer/**"
+      ],
+      "owns": "Zero-dependency interactive browser architecture viewer (layout engine, SVG renderer, inspector, search).",
+      "must_not_know": "Node CLI implementation details or the static marketing/docs site.",
+      "forbid_imports": ["cli-core", "cli-analysis", "cli-viz", "cli-hooks", "cli-entry", "docs"]
+    },
+    {
+      "name": "docs",
+      "paths": [
+        "docs/**",
+        "scripts/preview-docs.mjs"
+      ],
+      "owns": "Static landing site, Agent Installation guide, and standalone local preview server.",
+      "must_not_know": "Clarity's architecture viewer assets or CLI implementation internals.",
+      "forbid_imports": ["viewer", "cli-core", "cli-analysis", "cli-viz", "cli-hooks", "cli-entry"]
+    }
+  ],
+  "waivers": []
+}

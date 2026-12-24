@@ -4,85 +4,319 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Clarity Map</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%230f172a'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%232740c7'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
 <div class="app">
-  <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span>Clarity</div>
-    <button class="btn" id="btn-back" title="Go back">←</button>
-    <nav class="breadcrumbs" id="breadcrumbs"></nav>
-    <div class="toolbar">
-      <button class="btn" id="btn-search">Search <span class="kbd">/</span></button>
-      <button class="btn danger" data-overlay="violations">Violations <span class="pill-count" id="count-violations">0</span></button>
-      <button class="btn warn" data-overlay="cycles">Cycles <span class="pill-count" id="count-cycles">0</span></button>
-      <button class="btn warn" data-overlay="frag">Frag <span class="pill-count" id="count-frag">0</span></button>
-      <button class="btn" data-overlay="ledger">Ledger <span class="pill-count" id="count-ledger">0</span></button>
-      <button class="btn" id="btn-dir">Layout: LR</button>
-      <button class="btn" id="btn-refresh" style="display:none" title="Re-scan repository live">Refresh</button>
-      <button class="btn" id="btn-load" title="Load a .clarity/graph.js or JSON snapshot">Load…</button>
-      <button class="btn" id="btn-theme">Theme</button>
-      <button class="btn" id="btn-inspector">Inspector</button>
+  <header class="topbar" role="banner">
+    <h1 class="brand">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z" fill="currentColor"/>
+        <path d="M19.8 6.4L14.2 12L19.8 17.6V6.4Z" fill="var(--accent)"/>
+      </svg>
+      <span>clarity</span>
+    </h1>
+    <button class="btn icon-btn" id="btn-back" type="button" aria-label="Go back" title="No previous view" disabled>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <nav class="breadcrumbs" id="breadcrumbs" aria-label="Navigation path"></nav>
+
+    <div class="toolbar" role="toolbar" aria-label="Viewer controls">
+      <div class="tool-cluster">
+        <button class="btn" id="btn-search" type="button" aria-label="Search components, files, and symbols (shortcut / or Cmd+K)" title="Quick search (/ or Cmd+K)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="btn-label">Search</span>
+          <kbd class="kbd">/</kbd>
+        </button>
+      </div>
+
+      <div class="tool-cluster popover-wrap" id="health-wrap">
+        <button class="btn" id="btn-health" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="health-menu" title="Highlight P0 violations, cycles, fragmentation, or ledger findings">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1.8L13.2 4V7.8C13.2 11 11 13.5 8 14.5C5 13.5 2.8 11 2.8 7.8V4L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M5.6 8.1L7.3 9.8L10.6 6.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="btn-label">Diagnostics</span>
+          <span class="pill-count" id="count-health-total">0</span>
+        </button>
+        <div class="popover-menu" id="health-menu" role="region" aria-label="Diagnostic overlays">
+          <div class="popover-head">
+            <span class="popover-title">Diagnostic Overlays</span>
+            <button class="btn-link" id="btn-clear-overlays" type="button">Clear</button>
+          </div>
+          <div class="overlay-list">
+            <button class="overlay-row danger" type="button" data-overlay="violations" aria-pressed="false" title="Highlight unwaived P0 forbidden boundary imports">
+              <span class="overlay-row-main">
+                <span class="overlay-name">P0 Violations</span>
+                <span class="overlay-desc">Unwaived forbidden imports</span>
+              </span>
+              <span class="pill-count" id="count-violations">0</span>
+            </button>
+            <button class="overlay-row warn" type="button" data-overlay="cycles" aria-pressed="false" title="Highlight circular dependencies across components or sibling files">
+              <span class="overlay-row-main">
+                <span class="overlay-name">Cycles</span>
+                <span class="overlay-desc">Circular component or file imports</span>
+              </span>
+              <span class="pill-count" id="count-cycles">0</span>
+            </button>
+            <button class="overlay-row warn" type="button" data-overlay="frag" aria-pressed="false" title="Highlight directories flagged for structural fragmentation">
+              <span class="overlay-row-main">
+                <span class="overlay-name">Fragmentation</span>
+                <span class="overlay-desc">Over-split directories &amp; micro-files</span>
+              </span>
+              <span class="pill-count" id="count-frag">0</span>
+            </button>
+            <button class="overlay-row accent" type="button" data-overlay="ledger" aria-pressed="false" title="Highlight nodes with open architectural ledger findings">
+              <span class="overlay-row-main">
+                <span class="overlay-name">Ledger Findings</span>
+                <span class="overlay-desc">Tracked open architectural issues</span>
+              </span>
+              <span class="pill-count" id="count-ledger">0</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tool-cluster">
+        <button class="btn hide-narrow" id="btn-dir" type="button" aria-label="Toggle layout flow direction" title="Switch graph flow between Top-to-Bottom and Left-to-Right">Flow: T→B</button>
+        <button class="btn hide-compact" id="btn-refresh" type="button" style="display:none" title="Re-scan repository live">Refresh</button>
+        <button class="btn" id="btn-inspector" type="button" aria-pressed="true" aria-controls="inspector" title="Toggle inspector panel">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="1.8" y="2.5" width="12.4" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M10 2.5V13.5" stroke="currentColor" stroke-width="1.4"/>
+        </svg>
+        <span class="btn-label">Inspector</span>
+      </button>
+      </div>
+
+      <div class="tool-cluster popover-wrap" id="more-wrap">
+        <button class="btn icon-btn" id="btn-more" type="button" aria-label="More actions" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" title="More actions (Theme, Load snapshot, Shortcuts)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="3.5" cy="8" r="1.25" fill="currentColor"/>
+            <circle cx="8" cy="8" r="1.25" fill="currentColor"/>
+            <circle cx="12.5" cy="8" r="1.25" fill="currentColor"/>
+          </svg>
+        </button>
+        <div class="popover-menu popover-menu-sm" id="more-menu" role="menu" aria-label="More actions">
+          <button class="menu-item show-narrow-only" id="menu-dir" type="button" role="menuitem">Flow: T→B</button>
+          <button class="menu-item show-compact-only" id="menu-refresh" type="button" role="menuitem" style="display:none">Refresh live scan</button>
+          <button class="menu-item" id="btn-theme" type="button" role="menuitem" aria-pressed="false">Theme: Light</button>
+          <button class="menu-item" id="btn-load" type="button" role="menuitem">Load snapshot…</button>
+          <button class="menu-item" id="btn-help" type="button" role="menuitem">
+            <span>Shortcuts &amp; Help</span>
+            <kbd class="kbd">?</kbd>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
-  <div class="main" id="main-grid">
-    <div class="canvas-wrap">
-      <div class="legend">
-        <span class="legend-item"><span class="swatch" style="background:var(--in-color)"></span>Incoming / Callers</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--out-color)"></span>Outgoing / Callees</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--danger)"></span>P0 Forbidden</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>Cycle / Frag</span>
-        <span class="legend-item">Double-click node to drill in</span>
+
+  <main class="main" id="main-grid">
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="canvas-top-stack" id="canvas-top-stack">
+        <div class="canvas-hud">
+          <details class="legend" id="canvas-legend" open>
+            <summary class="legend-toggle" aria-label="Toggle graph legend">Legend</summary>
+            <div class="legend-items">
+              <span class="legend-item"><span class="swatch swatch-in" aria-hidden="true"></span>Incoming / Callers</span>
+              <span class="legend-item"><span class="swatch swatch-out" aria-hidden="true"></span>Outgoing / Callees</span>
+              <span class="legend-item"><span class="swatch swatch-danger" aria-hidden="true"></span>P0 Violation</span>
+              <span class="legend-item"><span class="swatch swatch-warn" aria-hidden="true"></span>Cycle / Frag</span>
+              <span class="legend-item legend-hint" id="legend-hint">Click to inspect · Double-click or chevron to drill in</span>
+            </div>
+          </details>
+
+          <div class="depth-bar" id="depth-bar" role="group" aria-label="Call path hop depth">
+            <span class="depth-label" title="Maximum caller and callee hops from focus symbol">Hops:</span>
+            <button class="btn" type="button" data-depth="1" aria-pressed="false">1</button>
+            <button class="btn active" type="button" data-depth="2" aria-pressed="true">2</button>
+            <button class="btn" type="button" data-depth="3" aria-pressed="false">3</button>
+          </div>
+        </div>
+
+        <div class="canvas-banners" aria-live="polite">
+          <div class="banner banner-info" id="banner-onboard" hidden>
+            <span class="banner-text" id="banner-onboard-text"></span>
+            <div class="banner-actions">
+              <button class="btn btn-sm" id="btn-onboard-l1" type="button">View Level 1</button>
+              <button class="btn btn-sm" id="btn-onboard-dismiss" type="button" aria-label="Dismiss notice">Dismiss</button>
+            </div>
+          </div>
+          <div class="banner banner-warn" id="banner-overlay" hidden>
+            <span class="banner-text" id="banner-overlay-text"></span>
+            <div class="banner-actions">
+              <button class="btn btn-sm" id="btn-overlay-clear-sel" type="button" hidden>Clear selection</button>
+              <button class="btn btn-sm" id="btn-overlay-clear" type="button">Clear overlay</button>
+            </div>
+          </div>
+          <div class="banner banner-warn" id="banner-truncation" hidden>
+            <span class="banner-text" id="banner-truncation-text"></span>
+            <div class="banner-actions">
+              <button class="btn btn-sm" id="btn-expand-caps" type="button">Show all</button>
+            </div>
+          </div>
+          <div class="banner banner-danger" id="toast-error" role="alert" hidden>
+            <span class="banner-text" id="toast-error-text"></span>
+            <div class="banner-actions">
+              <button class="btn btn-sm" id="btn-toast-retry" type="button">Retry</button>
+              <button class="btn btn-sm" id="btn-toast-dismiss" type="button">Dismiss</button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="depth-bar" id="depth-bar">
-        <span>Hops:</span>
-        <button class="btn" data-depth="1">1</button>
-        <button class="btn active" data-depth="2">2</button>
-        <button class="btn" data-depth="3">3</button>
-      </div>
-      <svg id="graph-svg">
+
+      <svg id="graph-svg" role="region" aria-label="Architecture dependency graph">
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge)" />
+          <marker id="arrow" viewBox="0 0 12 10" refX="1.5" refY="5" markerWidth="12" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M 0 0.8 L 11 5 L 0 9.2 z" fill="var(--edge)" />
           </marker>
-          <marker id="arrow-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--danger)" />
+          <marker id="arrow-danger" viewBox="0 0 12 10" refX="1.5" refY="5" markerWidth="12" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M 0 0.8 L 11 5 L 0 9.2 z" fill="var(--danger)" />
           </marker>
-          <marker id="arrow-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--warn)" />
+          <marker id="arrow-warn" viewBox="0 0 12 10" refX="1.5" refY="5" markerWidth="12" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M 0 0.8 L 11 5 L 0 9.2 z" fill="var(--warn)" />
+          </marker>
+          <marker id="arrow-in" viewBox="0 0 12 10" refX="1.5" refY="5" markerWidth="12" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M 0 0.8 L 11 5 L 0 9.2 z" fill="var(--in-color)" />
+          </marker>
+          <marker id="arrow-out" viewBox="0 0 12 10" refX="1.5" refY="5" markerWidth="12" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M 0 0.8 L 11 5 L 0 9.2 z" fill="var(--out-color)" />
           </marker>
         </defs>
         <g id="viewport">
+          <g id="groups-layer"></g>
           <g id="edges-layer"></g>
+          <g id="edge-labels-layer"></g>
           <g id="nodes-layer"></g>
         </g>
       </svg>
-      <div class="floating-controls">
-        <button class="btn" id="btn-fit">Fit (f)</button>
-        <button class="btn" id="btn-zoom-in">+</button>
-        <button class="btn" id="btn-zoom-out">−</button>
+
+      <div class="canvas-empty" id="canvas-empty" hidden>
+        <div class="empty-card">
+          <h2 id="empty-title">No nodes in this view</h2>
+          <p class="insp-text" id="empty-msg">No symbols or files were extracted for this scope.</p>
+          <div class="empty-actions">
+            <button class="btn primary" id="btn-empty-return" type="button">Return to parent view</button>
+          </div>
+        </div>
       </div>
-      <div class="loader-overlay" id="loader-overlay">
+
+      <div class="floating-controls" role="group" aria-label="Canvas zoom and navigation">
+        <button class="btn" id="btn-fit" type="button" aria-label="Fit graph to viewport (shortcut f)" title="Fit graph to viewport (f)">
+          <span>Fit</span>
+          <kbd class="kbd">f</kbd>
+        </button>
+        <button class="btn icon-btn" id="btn-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="btn icon-btn" id="btn-zoom-out" type="button" aria-label="Zoom out" title="Zoom out (-)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.2 8H12.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="btn icon-btn" id="btn-help-fab" type="button" aria-label="Keyboard shortcuts and help" title="Shortcuts &amp; Help (?)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M6.3 6.2C6.5 5.3 7.2 4.8 8.1 4.8C9 4.8 9.7 5.4 9.7 6.3C9.7 7.1 9.1 7.5 8.4 7.9C8 8.2 7.9 8.5 7.9 9.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            <circle cx="7.9" cy="11.3" r="0.85" fill="currentColor"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="loader-overlay" id="loader-overlay" role="dialog" aria-modal="true" aria-labelledby="loader-title" hidden>
         <div class="loader-card" id="dropzone">
-          <h3 style="margin:0 0 6px">Load Clarity Graph Data</h3>
+          <div class="dialog-head">
+            <h2 id="loader-title">Load Clarity Graph Snapshot</h2>
+            <button class="btn icon-btn" id="btn-loader-close" type="button" aria-label="Close load snapshot dialog" hidden>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
           <p class="insp-text" id="loader-msg">Drop a <code>.clarity/graph.js</code> (or <code>.json</code>) snapshot here, or select it below.</p>
-          <div class="code-sig" id="loader-hint" style="display:none;margin-top:8px"></div>
-          <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
-            <button class="btn primary" id="btn-pick-file">Choose graph.js…</button>
+          <div class="code-sig" id="loader-hint" style="display:none;margin-top:10px"></div>
+          <div class="dialog-actions">
+            <button class="btn" id="btn-loader-cancel" type="button" hidden>Cancel</button>
+            <button class="btn primary" id="btn-pick-file" type="button">Choose graph.js…</button>
             <input type="file" id="file-picker" accept=".js,.json" style="display:none" />
           </div>
         </div>
       </div>
     </div>
-    <aside class="inspector" id="inspector"></aside>
-  </div>
+
+    <div class="inspector-scrim" id="inspector-scrim" hidden></div>
+    <aside class="inspector" id="inspector" aria-label="Selection inspector"></aside>
+  </main>
 </div>
-<div class="modal-backdrop" id="search-modal">
+
+<div class="modal-backdrop" id="search-modal" role="dialog" aria-modal="true" aria-label="Quick search" hidden>
   <div class="modal">
-    <input class="search-input" id="search-input" type="text" placeholder="Jump to component, file, or function…" autocomplete="off" />
-    <div class="search-results" id="search-results"></div>
+    <input
+      class="search-input"
+      id="search-input"
+      type="text"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="search-results"
+      aria-autocomplete="list"
+      aria-activedescendant=""
+      placeholder="Jump to component, file, or function…"
+      autocomplete="off"
+    />
+    <div class="search-results" id="search-results" role="listbox" aria-label="Search results"></div>
+    <div class="search-footer" id="search-footer">
+      <span id="search-status">Type to filter · 2+ chars for functions</span>
+      <span class="search-keys">↑↓ navigate · ↵ open · esc close</span>
+    </div>
   </div>
 </div>
+
+<div class="modal-backdrop" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <div class="modal help-modal-box">
+    <div class="dialog-head help-head">
+      <h2 id="help-title">Shortcuts &amp; Reference</h2>
+      <button class="btn icon-btn" id="btn-help-close" type="button" aria-label="Close help dialog">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="help-body">
+      <div class="help-col">
+        <h3>Keyboard Shortcuts</h3>
+        <dl class="help-dl">
+          <div><dt><kbd class="kbd">/</kbd> or <kbd class="kbd">⌘K</kbd></dt><dd>Quick search components, files, and functions (2+ chars for symbols)</dd></div>
+          <div><dt><kbd class="kbd">Tab</kbd> · <kbd class="kbd">Enter</kbd></dt><dd>Focus nodes, press Enter to select, Enter again or Shift+Enter to drill in</dd></div>
+          <div><dt><kbd class="kbd">Arrow keys</kbd></dt><dd>Pan the graph canvas when not typing in an input</dd></div>
+          <div><dt><kbd class="kbd">f</kbd></dt><dd>Fit graph to viewport</dd></div>
+          <div><dt><kbd class="kbd">+</kbd> / <kbd class="kbd">-</kbd></dt><dd>Zoom in and out around viewport center</dd></div>
+          <div><dt><kbd class="kbd">Esc</kbd></dt><dd>Close dialogs/menus or clear current node selection</dd></div>
+          <div><dt><kbd class="kbd">?</kbd></dt><dd>Open or close this reference sheet</dd></div>
+        </dl>
+      </div>
+      <div class="help-col">
+        <h3>Concepts &amp; Controls</h3>
+        <dl class="help-dl">
+          <div><dt>P0 Violations</dt><dd>Unwaived imports crossing forbidden component boundaries</dd></div>
+          <div><dt>Cycles</dt><dd>Circular dependencies between components or sibling files</dd></div>
+          <div><dt>Fragmentation</dt><dd>Directories flagged for over-splitting or micro-file sprawl</dd></div>
+          <div><dt>Ledger Findings</dt><dd>Open architectural findings tracked in <code>.clarity/ledger.jsonl</code></dd></div>
+          <div><dt>Flow T→B / L→R</dt><dd>Switch layered layout direction between vertical and horizontal</dd></div>
+          <div><dt>Hops (Level 4)</dt><dd>Caller and callee BFS depth around the focused function</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="./layout.js"></script>
 <script src="./inspector.js"></script>
 <script src="./app.js"></script>
