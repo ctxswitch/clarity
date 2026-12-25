@@ -132,10 +132,10 @@
                 <pre class="preview-drawer" id="hero-preview-drawer"># Clarity — Agent Setup Instructions
 
 1. Verify Node.js 18+ is available (`node -v`).
-2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes skills add ctxswitch/clarity -y` (add `-g` for global).
+2. Confirm project-local or global scope and optional boundary hooks.
+3. Run `npx --yes skills add ctxswitch/clarity -y` for project scope, or add `-g` for global.
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
-5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
+5. Offer to run `/clarity init` to map component boundaries.</pre>
               </div>
 
               <div class="quickstart-strip">
@@ -226,7 +226,7 @@
         <div class="section-head">
           <h2 class="section-title">Fifteen commands, one shared vocabulary.</h2>
           <p class="section-sub">
-            Instead of telling an agent to "clean this up," pick the exact job. Select any command to inspect what it runs and produces. In Codex, invoke commands with <code>$clarity</code>.
+            Instead of telling an agent to "clean this up," pick the exact job. Select any command to inspect what it runs and produces.
           </p>
         </div>
 
@@ -292,7 +292,7 @@
               </button>
               <div class="accordion-body" id="step-body-3" hidden>
                 <p class="install-hint">
-                  Turn on local hooks anytime with <code>/clarity hooks on</code> (and ask to include Git pre-commit if desired). Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
+                  Turn on local hooks anytime with <code>/clarity hooks on</code>, with optional Git pre-commit support. Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
                 </p>
               </div>
             </div>
@@ -328,6 +328,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261224g" defer></script>
+  <script src="./app.js?v=20261225a" defer></script>
 </body>
 </html>

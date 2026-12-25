@@ -54,8 +54,8 @@ Confirm it exits cleanly (code `0`) and reports repository state without errors.
 
 Summarize where Clarity was installed (and whether hooks were wired), then offer the next step and wait for confirmation before writing project files:
 
-- **Initialize boundaries (`/clarity init`, or `$clarity init` in Codex):** Discover packages and modules, confirm component ownership and named architectural rules, and initialize `.clarity/`.
-- If hooks were not enabled yet, mention `/clarity hooks on` (and `--git` for optional Git `pre-commit`).
-- Note that future updates run in one command via `npx skills update`.
+- **Initialize boundaries:** Offer to run `/clarity init` (using `$clarity init` if running in Codex) to discover packages and modules, confirm component ownership and architectural rules, and initialize `.clarity/`.
+- **Optional hooks:** If hooks were not enabled yet, mention `/clarity hooks on` and `--git` for Git `pre-commit`.
+- **Updates:** Note that future updates run with `npx skills update`.
 
 Remind the user to reload their coding agent if required for newly installed skills or hooks to take effect.

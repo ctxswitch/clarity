@@ -204,7 +204,7 @@
       name: "init",
       cat: "Setup",
       syntax: "/clarity init",
-      desc: "Day-one setup: inspects the repository, drafts initial component ownership and architectural rules, surfaces existing shortcuts for your decision, and commits your boundaries to git.",
+      desc: "Inspects the repository, drafts initial component ownership and architectural rules, surfaces existing shortcuts for your decision, and commits your boundaries to git.",
       when: "Run once when adding Clarity to a repository.",
       preview: `> /clarity init\n\nDiscovered 7 components:\n  cli-core      scripts/clarity_cli/core/**\n  cli-analysis  scripts/clarity_cli/analysis/**\n  cli-viz       scripts/clarity_cli/viz/**\n  cli-hooks     scripts/clarity_cli/hooks/**\n  viewer        viewer/**\n  docs          docs/**, scripts/preview-docs.mjs\n\nConfirmed boundaries committed to git.`,
       note: "Your architectural decisions now survive across new sessions and teammates.",
@@ -249,7 +249,7 @@
       name: "review",
       cat: "Evaluate",
       syntax: "/clarity review [diff]",
-      desc: "Reviews your branch diff in a separate read-only session to catch both structural and code-health regressions introduced or worsened by your changes, with a 1–4 rating.",
+      desc: "Reviews your branch diff in a separate read-only session to catch structural and code-health regressions introduced by your changes.",
       when: "Run before opening a pull request or after a fast multi-file agent session.",
       preview: `> /clarity review\n\nRating: 2/4 | Findings: 1 P0, 1 P1, 0 P2, 0 P3\n  [P0] Boundary violation in api/handler.ts -> db/client.ts\n       -> Run /clarity split to restore the boundary.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one helper.`,
       note: "Catches both structural drift and code-health issues introduced by your branch.",
@@ -258,7 +258,7 @@
       name: "audit",
       cat: "Evaluate",
       syntax: "/clarity audit [target]",
-      desc: "Runs an isolated code-health audit across correctness bugs, duplication, unnecessary complexity, and human maintainability, returning a 1–4 rating per category.",
+      desc: "Runs an isolated code-health audit across correctness bugs, duplication, unnecessary complexity, and human maintainability.",
       when: "Run to assess how bug-free, simple, DRY, and maintainable a codebase or subsystem is.",
       preview: `> /clarity audit\n\nRating: 2/4 | Findings: 0 P0, 3 P1, 2 P2, 0 P3\n  correctness:     2/4  (3 bugs -> fix + regression test)\n  duplication:     2/4  (4 duplicated helpers -> /clarity extract)\n  simplicity:      3/4  (inline re-exports -> /clarity simplify)\n  maintainability: 4/4`,
       note: "Focuses strictly on code health: correctness, duplication, simplicity, and readability.",
@@ -515,7 +515,7 @@
       },
       npx: {
         html: `<span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity`,
-        hint: "Install Clarity via the Agent Skills CLI (pass -g for global install):",
+        hint: "Install Clarity for this project via the Agent Skills CLI, or add -g for global:",
         trust: "Requires Node.js 18+ · Update anytime with npx skills update",
         copyLabel: "Copy",
         stripPrefix: true,
@@ -559,7 +559,7 @@
     const TERM_OPTIONS = {
       npx: {
         html: `<span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity`,
-        hint: "Detects your coding tools, lets you pick project or global scope (add -g for global), and tracks installed revisions. Update anytime with npx skills update.",
+        hint: "Detects your coding tools, installs Clarity into your project or globally with -g, and updates anytime via npx skills update.",
       },
       submodule: {
         html: `<span class="code-strip-prefix">$</span>git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity && node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/skills/clarity`,

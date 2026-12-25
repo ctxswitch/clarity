@@ -67,7 +67,7 @@
       <div class="container">
         <h1 class="hero-title">Let your agent install Clarity.</h1>
         <p class="hero-lede">
-          Paste one setup prompt inside your coding agent to install Clarity into the right skill directory, or run the local installer from your terminal. Requires Node.js 18+.
+          Paste one setup prompt inside your coding agent, or install Clarity from your terminal with the Agent Skills CLI. Requires Node.js 18+.
         </p>
       </div>
     </section>
@@ -100,10 +100,10 @@
             <pre class="preview-drawer" id="prompt-preview-box"># Clarity — Agent Setup Instructions
 
 1. Verify Node.js 18+ is available (`node -v`).
-2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes skills add ctxswitch/clarity -y` (add `-g` for global).
+2. Confirm project-local or global scope and optional boundary hooks.
+3. Run `npx --yes skills add ctxswitch/clarity -y` for project scope, or add `-g` for global.
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
-5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
+5. Offer to run `/clarity init` to map component boundaries.</pre>
           </div>
         </div>
       </div>
@@ -135,7 +135,7 @@
                 </button>
               </div>
               <p class="install-hint" id="term-install-hint">
-                Detects your coding tools, lets you pick project or global scope (add <code>-g</code> for global), and tracks installed revisions. Update anytime with <code>npx skills update</code>.
+                Detects your coding tools, installs Clarity into your project or globally with <code>-g</code>, and updates anytime via <code>npx skills update</code>.
               </p>
             </div>
           </div>
@@ -200,7 +200,7 @@
               <tr>
                 <td><strong>Git pre-commit</strong></td>
                 <td>Automatic on <code>git commit</code></td>
-                <td>Opt-in via <code>/clarity hooks on</code> (include Git pre-commit)</td>
+                <td>Opt-in via <code>/clarity hooks on --git</code></td>
               </tr>
             </tbody>
           </table>
@@ -267,6 +267,6 @@
     </div>
   </footer>
 
-  <script src="../app.js?v=20261224g" defer></script>
+  <script src="../app.js?v=20261225a" defer></script>
 </body>
 </html>

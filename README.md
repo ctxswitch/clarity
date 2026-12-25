@@ -19,7 +19,7 @@ npx skills add ctxswitch/clarity        # Project install
 npx skills add ctxswitch/clarity -g     # Global install
 ```
 
-Follow the prompts to choose your coding agents (auto-detected by default). Reload your coding agent once finished.
+Follow the prompts to select your coding agents, then reload your agent once installation completes.
 
 ### Updating
 
@@ -38,7 +38,7 @@ node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/
 
 ## Quick Start
 
-After installing and reloading your coding agent, initialize Clarity in your project (use `/clarity` in Antigravity, Claude Code, Cursor, Gemini CLI, and Copilot; `$clarity` in Codex):
+After installing and reloading your coding agent, initialize Clarity in your project:
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
@@ -66,7 +66,7 @@ Clarity separates **structure** (`dissect`) from **code health** (`audit`), and 
 
 ### Stateful Across Sessions
 
-Clarity tracks boundaries, named architectural rules, waivers, and open findings (`P0`–`P3`) in `.clarity/` (managed for you by `init`, `sync`, `doctor`, `review`, `audit`, `dissect`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, compute a deterministic `1–4` median rating (`4` = best) alongside exact `P0`–`P3` counts (with no rigid pass/fail verdict—you decide what to address), flag stale findings automatically when files change, and output a prioritized action plan.
+Clarity stores boundaries, architectural rules, waivers, and tracked findings in `.clarity/`, which is safe to commit alongside your code. Each evaluation runs in an isolated read-only subagent, reports a `1–4` median rating alongside exact `P0`–`P3` counts so you decide what to act on, flags stale findings when referenced files change, and outputs a prioritized action plan.
 
 ### Interactive Architecture Viewer
 
@@ -78,7 +78,7 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 
 ### Multi-Harness Boundary Hooks
 
-`/clarity hooks on` wires fast, deterministic `P0` boundary checks (on file edit, on turn completion, and optionally on Git `pre-commit`) across:
+`/clarity hooks on` wires fast, deterministic `P0` boundary checks on file edits, on turn completion, and optionally on Git `pre-commit` across:
 
 - **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Gemini CLI** · **GitHub Copilot** · **Grok Build** · **Git `pre-commit`**
 
