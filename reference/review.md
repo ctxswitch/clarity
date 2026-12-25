@@ -45,7 +45,7 @@ Give the sub-agent a crisp prompt containing:
 6. The deterministic `clarity check --json` output (`violations`, `applicable_rules`, `fragmentation_signals`, `file_metrics`, cross-component touch map, cycles, active waivers).
 7. Any overlapping open ledger findings (verify each against current code and report `fixed`, `still_open`, or `partially_fixed`).
 8. Required return structure:
-   - **Verdict** (`clean` | `needs-fixes` | `boundary-broken`) & **Pillar Scores (0–4 each, /20 total)** computed strictly via `scoring-rubric.md` (never by gut feel).
+   - **Verdict** (`clean` | `needs-work` | `blocking`) & **Pillar Scores (0–4 each, /20 total)** computed strictly via `scoring-rubric.md` (never by gut feel).
    - **Prior Findings Check**: status of each overlapping open ledger finding.
    - **Findings**: concrete, non-trivial issues introduced or worsened by this diff (including any false-truth/contradictory comments or narrative clutter verified against the code), each assigned to **one primary category** per `scoring-rubric.md` with `severity` (`P0`|`P1`|`P2`), `category`, `component`, `rule` (violated named rule `name`/`id` or `""`), `files`, `title`, `why`, `fix`, `behavior_risk`.
    - **What Works Well**: 1–3 concise callouts of clean seams or restraint worth keeping.

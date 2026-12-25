@@ -49,6 +49,6 @@ Never pick scores by gut feel. Compute each pillar's `0–4` score strictly from
 **Total:** Sum of the 5 pillars (`/20`).
 
 **Verdict (strictly derived from findings; `P0` always overrides total score):**
-- **`boundary-broken`**: `1+` `P0` findings (even if total score is high, e.g. `15/20`)
-- **`needs-simplification`** *(or `needs-fixes` in `review`)*: `0` `P0` findings and `1+` `P1` findings
+- **`blocking`**: `1+` `P0` findings (even if total score is high, e.g. `15/20`)
+- **`needs-work`**: `0` `P0` findings and `1+` `P1` findings
 - **`clean`**: `0` `P0` findings and `0` `P1` findings (total `15–20/20`, every pillar `3–4`)

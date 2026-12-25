@@ -388,7 +388,7 @@ test("computeScore deterministically derives pillar scores and verdicts", () => 
     ],
     { mode: "review" },
   );
-  assert.equal(p1NeedsWork.verdict, "needs-fixes");
+  assert.equal(p1NeedsWork.verdict, "needs-work");
   assert.equal(p1NeedsWork.total, 17);
   assert.equal(p1NeedsWork.pillars.simplicity.score, 2);
 
@@ -397,7 +397,7 @@ test("computeScore deterministically derives pillar scores and verdicts", () => 
     { severity: "P0", category: "ownership" },
     { severity: "P2", category: "simplicity" },
   ]);
-  assert.equal(p0Leak.verdict, "boundary-broken");
+  assert.equal(p0Leak.verdict, "blocking");
   assert.equal(p0Leak.total, 16);
   assert.equal(p0Leak.pillars.ownership.score, 1);
 

@@ -18,7 +18,7 @@ function scoreForCounts({ P0, P1, P2 }) {
   return 4;
 }
 
-export function computeScore(findings, { mode = "dissect" } = {}) {
+export function computeScore(findings) {
   const counts = {};
   for (const pillar of PILLARS) {
     counts[pillar] = { P0: 0, P1: 0, P2: 0 };
@@ -55,9 +55,9 @@ export function computeScore(findings, { mode = "dissect" } = {}) {
 
   let verdict = "clean";
   if (totalP0 > 0) {
-    verdict = "boundary-broken";
+    verdict = "blocking";
   } else if (totalP1 > 0) {
-    verdict = mode === "review" ? "needs-fixes" : "needs-simplification";
+    verdict = "needs-work";
   }
 
   return {

@@ -85,7 +85,7 @@
             <tbody>
               <tr>
                 <td>Review verdict</td>
-                <td><span class="ex-pill ex-pill-danger">boundary-broken</span></td>
+                <td><span class="ex-pill ex-pill-danger">blocking</span></td>
                 <td><span class="ex-pill ex-pill-ok">clean</span></td>
               </tr>
               <tr>
@@ -233,11 +233,11 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           <div class="ex-terminal" aria-label="Agent session output for clarity dissect">
             <div class="ex-terminal-bar">
               <span class="ex-terminal-title">Pass 1 · /clarity dissect (structure &amp; boundaries)</span>
-              <span class="ex-pill ex-pill-danger">boundary-broken · 4 findings</span>
+              <span class="ex-pill ex-pill-danger">blocking · 4 findings</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity dissect
 
-Verdict: boundary-broken | 1 P0, 2 P1, 1 P2
+Verdict: blocking | 1 P0, 2 P1, 1 P2
 
   C1 [P0] hooks.mjs &amp; ledger.mjs write boundaries.json outside config.mjs
   C2 [P1] CLI prompts, stdio &amp; signals leaked into hooks/ and viz/
