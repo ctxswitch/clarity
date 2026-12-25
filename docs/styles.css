@@ -328,22 +328,21 @@ button {
 }
 
 .page-hero {
-  padding: 64px 0 44px;
+  padding: 56px 0 40px;
 }
 
 .page-hero-head {
-  max-width: 72ch;
-  margin: 0 auto;
   text-align: center;
 }
 
 .page-hero-head .hero-title {
-  margin-inline: auto;
+  font-size: clamp(2.1rem, 3.6vw, 3rem);
+  text-wrap: initial;
 }
 
 .page-hero-head .hero-lede {
-  margin: 16px auto 0;
-  max-width: 64ch;
+  margin: 12px auto 0;
+  max-width: 96ch;
 }
 
 .hero-grid {
@@ -650,18 +649,20 @@ button {
 }
 
 .section-head {
-  max-width: 68ch;
-  margin-inline: auto;
   text-align: center;
 }
 
 .section-head:not(.section-bar .section-head) {
-  margin-bottom: 38px;
+  margin-bottom: 34px;
+}
+
+.section-head .section-title {
+  text-wrap: initial;
 }
 
 .section-head .section-sub {
-  margin: 14px auto 0;
-  max-width: 62ch;
+  margin: 10px auto 0;
+  max-width: 96ch;
 }
 
 .section-title {
