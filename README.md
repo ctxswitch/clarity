@@ -2,7 +2,7 @@
 
 **A stateful code health and structure toolkit for engineers and AI coding agents.**
 
-[Website & Docs](https://ctxswitch.github.io/clarity/) · [Walkthrough: Clarity on Clarity](https://ctxswitch.github.io/clarity/example/) · [Agent Installation Guide](https://ctxswitch.github.io/clarity/install/)
+[Website & Docs](https://ctxswitch.github.io/clarity/) · [Walkthrough: Clarity on Clarity](https://ctxswitch.github.io/clarity/walkthrough/) · [Agent Installation Guide](https://ctxswitch.github.io/clarity/install/)
 
 Clarity helps teams define and enforce component boundaries, catch correctness bugs, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill with multi-harness boundary hooks and an interactive architecture viewer.
 

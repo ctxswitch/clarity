@@ -200,11 +200,11 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
                data-caption-split="Side by side: the flat-folder warning disappears and the viewer grows from 3 files to 5 balanced modules.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before</span>
-              <img src="../assets/example/before-level1.png" alt="Level 1 architecture graph before refactoring showing cli-analysis fragmentation warning" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/before-level1.png" alt="Level 1 architecture graph before refactoring showing cli-analysis fragmentation warning" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After</span>
-              <img src="../assets/example/after-level1.png" alt="Level 1 architecture graph after refactoring with zero fragmentation warnings and five viewer modules" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/after-level1.png" alt="Level 1 architecture graph after refactoring with zero fragmentation warnings and five viewer modules" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -382,11 +382,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: one parser fix restored more than 85 missing call edges across the repository.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-danger">Before · 0 edges</span>
-              <img src="../assets/example/before-runcheck.png" alt="runCheck call path before fix showing isolated node with zero edges" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/before-runcheck.png" alt="runCheck call path before fix showing isolated node with zero edges" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · callers &amp; callees restored</span>
-              <img src="../assets/example/after-runcheck.png" alt="runCheck call path after fix showing full upstream and downstream call graph" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/after-runcheck.png" alt="runCheck call path after fix showing full upstream and downstream call graph" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -412,11 +412,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: unnecessary re-exports are removed, duplicate helpers are merged, and the coupling warning is cleared.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · flat folder + indirect re-exports</span>
-              <img src="../assets/example/before-cli-analysis.png" alt="cli-analysis before refactoring showing flat-folder coupling warning and indirect re-exports through checker.mjs" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/before-cli-analysis.png" alt="cli-analysis before refactoring showing flat-folder coupling warning and indirect re-exports through checker.mjs" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · clean analysis/ layer</span>
-              <img src="../assets/example/after-cli-analysis.png" alt="cli-analysis after refactoring with direct imports and zero fragmentation" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/after-cli-analysis.png" alt="cli-analysis after refactoring with direct imports and zero fragmentation" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -463,11 +463,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: graph projection and SVG rendering move into dedicated modules while keeping the viewer free of external dependencies.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · 3 files (app.js 1,655 lines)</span>
-              <img src="../assets/example/before-viewer.png" alt="viewer component before splitting showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/before-viewer.png" alt="viewer component before splitting showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · 5 focused modules</span>
-              <img src="../assets/example/after-viewer.png" alt="viewer component after splitting into five focused modules" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/after-viewer.png" alt="viewer component after splitting into five focused modules" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -493,11 +493,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: an overgrown 1,655-line file becomes a focused controller with clear module boundaries.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · 57 functions</span>
-              <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before splitting showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/before-viewer-app.png" alt="viewer app.js symbol graph before splitting showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · 36 controller functions</span>
-              <img src="../assets/example/after-viewer-app.png" alt="viewer app.js symbol graph after splitting showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
+              <img src="../assets/walkthrough/after-viewer-app.png" alt="viewer app.js symbol graph after splitting showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
