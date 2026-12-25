@@ -1,6 +1,6 @@
 ---
 name: clarity
-version: 0.1.3
+version: 0.1.4
 description: >-
   Stateful architecture and code-health skill for new changes and existing
   codebases. Use when the user asks for a clarity review, codebase audit,

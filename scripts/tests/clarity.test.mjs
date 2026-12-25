@@ -22,7 +22,7 @@ import { runVisualize, VIEWER_HTML_PATH } from "../../skills/clarity/scripts/cla
 import { createVisualizeServer } from "../../skills/clarity/scripts/clarity_cli/viz/viz_server.mjs";
 import { evaluateHook } from "../../skills/clarity/scripts/clarity_cli/hooks/hook_run.mjs";
 import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../../skills/clarity/scripts/clarity_cli/hooks/hooks.mjs";
-import { installSkill, linkSkill, readSkillVersion, uninstallSkill, updateSkill } from "../../skills/clarity/scripts/clarity_cli/hooks/install.mjs";
+import { linkSkill } from "../../skills/clarity/scripts/clarity_cli/hooks/install.mjs";
 import "../../skills/clarity/viewer/layout.js";
 import "../../skills/clarity/viewer/graph_model.js";
 
@@ -691,50 +691,21 @@ test("hooks install, status, disable, reset across all harnesses and evaluateHoo
   });
 });
 
-test("installSkill, linkSkill, and uninstallSkill manage project and global provider directories cleanly", () => {
+test("linkSkill links a local/submodule skill source into project provider directories", () => {
   withTempDir((root) => {
     const projectRoot = path.join(root, "proj");
-    const homeDir = path.join(root, "home");
-    fs.mkdirSync(projectRoot, { recursive: true });
-    fs.mkdirSync(homeDir, { recursive: true });
-
-    // Project install across antigravity, codex (shares .agents/skills/clarity), and claude (symlinked)
-    const projRes = installSkill({
-      projectRoot,
-      homeDir,
-      scope: "project",
-      providers: ["antigravity", "codex", "claude"],
-    });
-    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity/SKILL.md")), true);
-    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity/.git")), false);
-    assert.equal(fs.existsSync(path.join(projectRoot, ".claude/skills/clarity/SKILL.md")), true);
-    assert.equal(projRes.installed.find((i) => i.provider === "codex").mode, "shared");
-    assert.equal(projRes.installed.find((i) => i.provider === "claude").mode, "symlink");
-
-    // Global install resolves Antigravity to ~/.gemini/config/skills/clarity and skips copilot
-    const globRes = installSkill({
-      projectRoot,
-      homeDir,
-      scope: "global",
-      providers: ["antigravity", "claude", "copilot"],
-    });
-    assert.equal(fs.existsSync(path.join(homeDir, ".gemini/config/skills/clarity/SKILL.md")), true);
-    assert.equal(fs.existsSync(path.join(homeDir, ".claude/skills/clarity/SKILL.md")), true);
-    assert.equal(globRes.skipped.length, 1);
-    assert.equal(globRes.skipped[0].provider, "copilot");
-
-    // Uninstall project removes installed skill directories cleanly
-    const unRes = uninstallSkill({ projectRoot, homeDir, scope: "project" });
-    assert.equal(unRes.removed.length, 2);
-    assert.equal(fs.existsSync(path.join(projectRoot, ".agents/skills/clarity")), false);
-    assert.equal(fs.existsSync(path.join(projectRoot, ".claude/skills/clarity")), false);
-
-    // Submodule link mode
-    const vendorDir = path.join(projectRoot, "vendor/clarity");
+    const vendorDir = path.join(projectRoot, "vendor/clarity/skills/clarity");
     fs.mkdirSync(vendorDir, { recursive: true });
     fs.writeFileSync(path.join(vendorDir, "SKILL.md"), "---\nname: clarity\n---\n");
-    const linkRes = linkSkill({ projectRoot, sourcePath: "vendor/clarity", providers: ["antigravity", "cursor"] });
-    assert.equal(linkRes.linked.length, 2);
+
+    const linkRes = linkSkill({
+      projectRoot,
+      sourcePath: "vendor/clarity/skills/clarity",
+      providers: ["antigravity", "codex", "cursor"],
+    });
+    assert.equal(linkRes.linked.length, 3);
+    assert.equal(linkRes.linked.find((i) => i.provider === "codex").mode, "shared");
+    assert.equal(fs.lstatSync(path.join(projectRoot, ".agents/skills/clarity")).isSymbolicLink(), true);
     assert.equal(fs.lstatSync(path.join(projectRoot, ".cursor/skills/clarity")).isSymbolicLink(), true);
   });
 });
@@ -857,78 +828,5 @@ test("symbol extractor preserves function bodies with default or destructured ob
     const restored = globalThis.ClarityGraphModel.resolvePersistedView(model, idx, persisted);
     assert.equal(restored.level, "callpath");
     assert.equal(restored.symId, byName.get("runEntry")[0]);
-  });
-});
-
-test("updateSkill refreshes project and global installs, cleans stale files, preserves symlinks, and skips external links", () => {
-  withTempDir((root) => {
-    const projectRoot = path.join(root, "proj");
-    const homeDir = path.join(root, "home");
-    const vendorRepo = path.join(root, "vendor/clarity");
-    fs.mkdirSync(path.join(projectRoot, ".agents"), { recursive: true });
-    fs.mkdirSync(path.join(projectRoot, ".claude"), { recursive: true });
-    fs.mkdirSync(path.join(projectRoot, ".cursor"), { recursive: true });
-    fs.mkdirSync(homeDir, { recursive: true });
-    writeFile(
-      projectRoot,
-      ".clarity/boundaries.json",
-      JSON.stringify({ schema: 1, components: [{ name: "core", paths: ["src/**"] }] }),
-    );
-    writeFile(vendorRepo, "SKILL.md", "---\nname: clarity\nversion: 0.0.1\n---\n");
-
-    // Project install with antigravity (canonical copy) + claude (symlink) + hooks on
-    installSkill({
-      projectRoot,
-      homeDir,
-      scope: "project",
-      providers: ["antigravity", "claude"],
-      withHooks: true,
-    });
-    // Simulate older version + stale flat file left behind from an older layout
-    const projSkillDir = path.join(projectRoot, ".agents/skills/clarity");
-    fs.writeFileSync(path.join(projSkillDir, "SKILL.md"), "---\nname: clarity\nversion: 0.0.9\n---\n", "utf8");
-    fs.writeFileSync(path.join(projSkillDir, "scripts/clarity_cli/legacy_flat.mjs"), "export {};\n", "utf8");
-
-    // External submodule link for cursor should be skipped, never overwritten
-    linkSkill({ projectRoot, sourcePath: vendorRepo, providers: ["cursor"] });
-
-    // Global install for gemini
-    installSkill({ projectRoot, homeDir, scope: "global", providers: ["gemini"] });
-
-    const res = updateSkill({ projectRoot, homeDir });
-    const expectedVersion = readSkillVersion(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../skills/clarity"));
-    assert.equal(res.version, expectedVersion);
-
-    // Project canonical dir updated, stale file removed, dev-only files excluded
-    assert.equal(readSkillVersion(projSkillDir), expectedVersion);
-    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/clarity_cli/legacy_flat.mjs")), false);
-    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/preview-docs.mjs")), false);
-    assert.equal(fs.existsSync(path.join(projSkillDir, "scripts/tests")), false);
-
-    // Claude symlink preserved and recognized as following canonical
-    assert.equal(fs.lstatSync(path.join(projectRoot, ".claude/skills/clarity")).isSymbolicLink(), true);
-    const agEntry = res.updated.find((u) => u.scope === "project" && u.provider === "antigravity");
-    assert.equal(agEntry.from_version, "0.0.9");
-    assert.equal(agEntry.to_version, expectedVersion);
-    assert.equal(
-      res.updated.some((u) => u.scope === "project" && u.provider === "claude" && u.mode === "symlink"),
-      true,
-    );
-
-    // Global gemini install updated too
-    assert.equal(
-      res.updated.some((u) => u.scope === "global" && u.provider === "gemini" && u.mode === "updated"),
-      true,
-    );
-
-    // External vendor link skipped and untouched
-    assert.equal(res.skipped.some((s) => s.provider === "cursor"), true);
-    assert.equal(readSkillVersion(vendorRepo), "0.0.1");
-
-    // Wired hooks refreshed without wiring unwired harnesses
-    assert.deepEqual(
-      res.hooks.installed.map((h) => h.harness).sort(),
-      ["antigravity", "claude"],
-    );
   });
 });

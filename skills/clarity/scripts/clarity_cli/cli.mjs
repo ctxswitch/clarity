@@ -4,9 +4,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import readline from "node:readline/promises";
 import { runCheck } from "./analysis/checker.mjs";
 import { loadBoundaries } from "./core/config.mjs";
 import { runDiscover } from "./analysis/discover.mjs";
@@ -14,7 +12,7 @@ import { runDoctor } from "./analysis/doctor.mjs";
 import { collectGitDiff, gitChangedFiles } from "./analysis/files.mjs";
 import { evaluateHook } from "./hooks/hook_run.mjs";
 import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "./hooks/hooks.mjs";
-import { detectProviders, installSkill, linkSkill, uninstallSkill, updateSkill } from "./hooks/install.mjs";
+import { linkSkill } from "./hooks/install.mjs";
 import {
   addFindings,
   appendWaiver,
@@ -533,121 +531,26 @@ function parseProviderList(raw) {
     .filter(Boolean);
 }
 
-async function cmdInstallAction(action, argv) {
-  const { flags } = parseFlags(argv, new Set(["providers", "scope", "source"]));
+function cmdLink(argv) {
+  const { flags } = parseFlags(argv, new Set(["providers", "source"]));
   const projectRoot = process.cwd();
-  const homeDir = os.homedir();
-
-  if (action === "link") {
-    const providers = parseProviderList(flags.providers);
-    const res = linkSkill({ projectRoot, sourcePath: flags.source, providers });
-    console.log(`Linked Clarity from ${path.relative(projectRoot, res.source) || res.source}:`);
-    for (const item of res.linked) {
-      console.log(`  ${item.provider.padEnd(12)} ${path.relative(projectRoot, item.path)} (${item.mode})`);
-    }
-    return 0;
+  const providers = parseProviderList(flags.providers);
+  const res = linkSkill({ projectRoot, sourcePath: flags.source, providers });
+  console.log(`Linked Clarity from ${path.relative(projectRoot, res.source) || res.source}:`);
+  for (const item of res.linked) {
+    console.log(`  ${item.provider.padEnd(12)} ${path.relative(projectRoot, item.path)} (${item.mode})`);
   }
-
-  if (action === "update") {
-    const scope = flags.scope === "project" || flags.scope === "global" ? flags.scope : "all";
-    const providers = parseProviderList(flags.providers);
-    const sourceRoot = flags.source ? path.resolve(projectRoot, flags.source) : undefined;
-    const res = updateSkill({ projectRoot, homeDir, sourceRoot, scope, providers });
-    if (res.updated.length === 0 && res.skipped.length === 0) {
-      console.log("No existing Clarity installation found. Run `npx skills add ctxswitch/clarity` to install.");
-      return 0;
-    }
-    if (res.updated.length > 0) {
-      console.log(`Updated Clarity to v${res.version}:`);
-      for (const item of res.updated) {
-        const shown = item.scope === "project" ? path.relative(projectRoot, item.path) : item.path;
-        const verTag =
-          item.mode === "updated" && item.from_version !== item.to_version
-            ? ` (${item.from_version} -> ${item.to_version})`
-            : ` (${item.mode})`;
-        console.log(`  ${item.provider.padEnd(12)} [${item.scope}] ${shown}${verTag}`);
-      }
-    }
-    for (const sk of res.skipped) {
-      const shown = sk.scope === "project" ? path.relative(projectRoot, sk.path) : sk.path;
-      console.log(`  skipped ${sk.provider} [${sk.scope}] ${shown}: ${sk.reason}`);
-    }
-    if (res.hooks?.installed?.length) {
-      console.log(`Refreshed hooks: ${res.hooks.installed.map((h) => h.harness).join(", ")}`);
-    }
-    console.log("\nReload your coding agent to pick up updated skill files.");
-    return 0;
-  }
-
-  if (action === "uninstall") {
-    const scope = flags.scope === "global" ? "global" : "project";
-    const providers = flags.providers ? parseProviderList(flags.providers) : ALL_HARNESSES;
-    const res = uninstallSkill({ projectRoot, homeDir, scope, providers });
-    if (res.removed.length === 0) {
-      console.log(`No Clarity ${scope} installation found.`);
-    } else {
-      console.log(`Removed Clarity (${scope}):`);
-      for (const r of res.removed) console.log(`  ${r.provider}: ${r.path}`);
-    }
-    return 0;
-  }
-
-  const nonInteractive = Boolean(flags.y || flags.yes || !process.stdin.isTTY);
-  let scope = flags.scope === "global" ? "global" : "project";
-  let providers = parseProviderList(flags.providers);
-  let withHooks = Boolean(flags.hooks);
-  const withGitHook = Boolean(flags.git);
-
-  if (!nonInteractive && !flags.scope && !flags.providers) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      const scopeAns = (await rl.question("Install scope — project or global? [project]: ")).trim().toLowerCase();
-      scope = scopeAns === "global" || scopeAns === "g" ? "global" : "project";
-
-      const detected = detectProviders(scope, { projectRoot, homeDir });
-      const defaultList = detected.length > 0 ? detected : ["antigravity", "claude"];
-      const provAns = (
-        await rl.question(
-          `Providers (${ALL_HARNESSES.join(", ")}, or all) [${defaultList.join(",")}]: `,
-        )
-      ).trim();
-      providers = provAns ? parseProviderList(provAns) : defaultList;
-
-      if (scope === "project" && !flags["no-hooks"]) {
-        const hookAns = (await rl.question("Install deterministic P0 boundary hooks? [Y/n]: ")).trim().toLowerCase();
-        withHooks = hookAns === "" || hookAns === "y" || hookAns === "yes";
-      }
-    } finally {
-      rl.close();
-    }
-  } else if (scope === "project" && flags.hooks === undefined && !flags["no-hooks"]) {
-    withHooks = false;
-  }
-
-  const res = installSkill({ projectRoot, homeDir, scope, providers, withHooks, withGitHook });
-  console.log(`Installed Clarity (${res.scope}):`);
-  for (const item of res.installed) {
-    const shown = scope === "project" ? path.relative(projectRoot, item.path) : item.path;
-    console.log(`  ${item.provider.padEnd(12)} ${shown} (${item.mode})`);
-  }
-  for (const sk of res.skipped) console.log(`  skipped ${sk.provider}: ${sk.reason}`);
-  if (res.hooks?.installed?.length) {
-    console.log(`Wired hooks: ${res.hooks.installed.map((h) => h.harness).join(", ")}`);
-  }
-  console.log("\nNext: reload your coding agent and run `/clarity init` (or `$clarity init` in Codex).");
   return 0;
 }
 
 export async function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "-h" || cmd === "--help") {
-    console.log("Usage: clarity <install|update|link|uninstall|context|discover|check|diff|graph|doctor|hooks|score|ledger|waive|verify|visualize> [options]");
+    console.log("Usage: clarity <link|context|discover|check|diff|graph|doctor|hooks|score|ledger|waive|verify|visualize> [options]");
     return 0;
   }
   try {
-    if (cmd === "install" || cmd === "update" || cmd === "link" || cmd === "uninstall") {
-      return await cmdInstallAction(cmd, rest);
-    }
+    if (cmd === "link") return cmdLink(rest);
     if (cmd === "context") return cmdContext(rest);
     if (cmd === "discover") return cmdDiscover(rest);
     if (cmd === "check") return cmdCheck(rest);
