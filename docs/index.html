@@ -71,7 +71,7 @@
           <div class="hero-copy-col">
             <h1 class="hero-title">Keep AI-written code clean past week three.</h1>
             <p class="hero-lede">
-              Clarity commits component boundaries to git, reviews branch diffs in a fresh context, and gives your coding agent fifteen exact refactoring verbs instead of "clean this up."
+              Clarity commits component boundaries to git, reviews branch diffs in a fresh context, and gives your coding agent fifteen focused commands instead of "clean this up."
             </p>
 
             <div class="hero-actions">
@@ -190,7 +190,7 @@
             </div>
             <h3>Over-split sibling files</h3>
             <p>
-              One small feature gets split into tiny mutually importing files and pass-through re-export stubs. <code>defrag</code> consolidates circular siblings back into a cohesive file you can read top to bottom.
+              One small feature gets split into tiny mutually importing files and empty re-export files. <code>defrag</code> consolidates circular siblings back into a cohesive file you can read top to bottom.
             </p>
           </article>
 
@@ -201,7 +201,7 @@
             </div>
             <h3>Single-caller wrappers</h3>
             <p>
-              Factories, interfaces, and defensive wrapper layers accumulate with only one caller and no second implementation. <code>simplify</code> removes unearned abstraction and flattens control flow without changing behavior.
+              Factories, interfaces, and defensive wrapper layers accumulate with only one caller and no second implementation. <code>simplify</code> removes unnecessary abstractions and flattens control flow without changing behavior.
             </p>
           </article>
 
@@ -212,7 +212,7 @@
             </div>
             <h3>Copy-pasted helpers drifting apart</h3>
             <p>
-              Two modules independently implement the same validation, parsing, or path resolution until one changes and the other silently breaks. <code>extract</code> consolidates both onto one shared seam and updates every caller in lockstep.
+              Two modules independently implement the same validation, parsing, or path resolution until one changes and the other silently breaks. <code>extract</code> consolidates both into one shared helper and updates every caller.
             </p>
           </article>
         </div>
@@ -329,6 +329,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261224b" defer></script>
+  <script src="./app.js?v=20261224c" defer></script>
 </body>
 </html>
