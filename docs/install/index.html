@@ -67,7 +67,7 @@
       <div class="container">
         <h1 class="hero-title">Let your agent install Clarity.</h1>
         <p class="hero-lede">
-          Paste one setup prompt inside your coding agent, or install Clarity from your terminal with the Agent Skills CLI. Requires Node.js 18+.
+          Hand your coding agent a single setup prompt, or install Clarity directly from your terminal with the Agent Skills CLI. Zero external runtime dependencies—just Node.js 18+.
         </p>
       </div>
     </section>
@@ -97,13 +97,13 @@
               <a class="quiet-link" href="../prompts/agent-setup.md" target="_blank" rel="noopener">Open raw file ↗</a>
             </div>
 
-            <pre class="preview-drawer" id="prompt-preview-box"># Clarity — Agent Setup Instructions
+            <pre class="preview-drawer" id="prompt-preview-box"># Clarity — Agent Installation Protocol
 
-1. Verify Node.js 18+ is available (`node -v`).
-2. Confirm project-local or global scope and optional boundary hooks.
-3. Run `npx --yes skills add ctxswitch/clarity -y` for project scope, or add `-g` for global.
-4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
-5. Offer to run `/clarity init` to map component boundaries.</pre>
+1. Check `node -v` (&gt;= 18).
+2. Confirm scope (`project` or `global`) and optional boundary hooks.
+3. Run `npx --yes skills add ctxswitch/clarity -p -y --json` (or `-g` for global).
+4. Wire hooks if requested (`&lt;skill-dir&gt;/scripts/clarity hooks on`).
+5. Verify `&lt;skill-dir&gt;/scripts/clarity context` exits 0 and offer `/clarity init`.</pre>
           </div>
         </div>
       </div>
@@ -115,7 +115,7 @@
           <div class="install-intro">
             <h2 class="section-title">Terminal &amp; team setup</h2>
             <p class="section-sub">
-              Prefer installing from your shell, or pinning one exact revision for the whole team? Choose an option on the right.
+              Install directly from your shell with lockfile-tracked updates, or pin a shared commit across your team with a Git submodule.
             </p>
           </div>
 
@@ -135,7 +135,7 @@
                 </button>
               </div>
               <p class="install-hint" id="term-install-hint">
-                Detects your coding tools, installs Clarity into your project or globally with <code>-g</code>, and updates anytime via <code>npx skills update</code>.
+                Auto-detects your coding agents, installs into your project or globally with <code>-g</code>, and tracks revisions in <code>skills-lock.json</code>. Update anytime with <code>npx skills update</code>.
               </p>
             </div>
           </div>
@@ -267,6 +267,6 @@
     </div>
   </footer>
 
-  <script src="../app.js?v=20261225a" defer></script>
+  <script src="../app.js?v=20261225b" defer></script>
 </body>
 </html>

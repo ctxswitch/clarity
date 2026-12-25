@@ -38,7 +38,7 @@ node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/
 
 ## Quick Start
 
-After installing and reloading your coding agent, initialize Clarity in your project:
+Once Clarity is installed and your coding agent is reloaded, map your component boundaries once and invoke focused commands as you build:
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking

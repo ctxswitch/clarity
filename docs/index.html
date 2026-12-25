@@ -129,13 +129,13 @@
                   </div>
                 </div>
 
-                <pre class="preview-drawer" id="hero-preview-drawer"># Clarity — Agent Setup Instructions
+                <pre class="preview-drawer" id="hero-preview-drawer"># Clarity — Agent Installation Protocol
 
-1. Verify Node.js 18+ is available (`node -v`).
-2. Confirm project-local or global scope and optional boundary hooks.
-3. Run `npx --yes skills add ctxswitch/clarity -y` for project scope, or add `-g` for global.
-4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
-5. Offer to run `/clarity init` to map component boundaries.</pre>
+1. Check `node -v` (&gt;= 18).
+2. Confirm scope (`project` or `global`) and optional boundary hooks.
+3. Run `npx --yes skills add ctxswitch/clarity -p -y --json` (or `-g` for global).
+4. Wire hooks if requested (`&lt;skill-dir&gt;/scripts/clarity hooks on`).
+5. Verify `&lt;skill-dir&gt;/scripts/clarity context` exits 0 and offer `/clarity init`.</pre>
               </div>
 
               <div class="quickstart-strip">
@@ -226,7 +226,7 @@
         <div class="section-head">
           <h2 class="section-title">Fifteen commands, one shared vocabulary.</h2>
           <p class="section-sub">
-            Instead of telling an agent to "clean this up," pick the exact job. Select any command to inspect what it runs and produces.
+            Instead of telling an agent to "clean this up," pick the exact job across setup, design, evaluation, and refactoring. Select any command to see what it runs, what it changes, and what it outputs.
           </p>
         </div>
 
@@ -292,7 +292,7 @@
               </button>
               <div class="accordion-body" id="step-body-3" hidden>
                 <p class="install-hint">
-                  Turn on local hooks anytime with <code>/clarity hooks on</code>, with optional Git pre-commit support. Hooks stay quiet on clean changes and warn immediately when an edit crosses a forbidden boundary.
+                  Enable local boundary hooks anytime with <code>/clarity hooks on</code>, plus optional Git pre-commit checks. Hooks stay silent on clean edits and catch forbidden cross-layer imports the moment they are written.
                 </p>
               </div>
             </div>
@@ -328,6 +328,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261225a" defer></script>
+  <script src="./app.js?v=20261225b" defer></script>
 </body>
 </html>
