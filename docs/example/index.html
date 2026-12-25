@@ -183,18 +183,18 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 1: Repository Architecture</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis shows a fragmentation warning (1 frag) because all 18 CLI files share one flat folder.</span>
+              <span class="ex-compare-caption" data-compare-caption>Side by side: the flat-folder warning disappears and the viewer grows from 3 files to 5 balanced modules.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="Level 1 comparison view">
-                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="before">Before</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
-                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="split">Side by side</button>
               </div>
               <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size Level 1 screenshot">Expand ↗</button>
             </div>
           </div>
-          <div class="ex-compare-stage" data-mode="before"
+          <div class="ex-compare-stage" data-mode="split"
                data-caption-before="Before: cli-analysis shows a fragmentation warning (1 frag) because all 18 CLI files share one flat folder."
                data-caption-after="After: all warnings are gone, CLI files live in layer folders, and the viewer is split into 5 focused modules."
                data-caption-split="Side by side: the flat-folder warning disappears and the viewer grows from 3 files to 5 balanced modules.">
@@ -366,18 +366,18 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 4 Call Path: <code>checker.mjs::runCheck()</code> (<code>C6</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: runCheck() appears isolated with zero edges because opts = {} in its signature ended body parsing on line 1.</span>
+              <span class="ex-compare-caption" data-compare-caption>Side by side: one parser fix restored more than 85 missing call edges across the repository.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="runCheck call path comparison">
-                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="before">Before</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
-                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="split">Side by side</button>
               </div>
               <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size runCheck screenshot">Expand ↗</button>
             </div>
           </div>
-          <div class="ex-compare-stage" data-mode="before"
+          <div class="ex-compare-stage" data-mode="split"
                data-caption-before="Before: runCheck() appears isolated with zero edges because opts = {} in its signature ended body parsing on line 1."
                data-caption-after="After: skipping braces inside parameter lists restores the full call graph—upstream callers on top and 26 downstream callees below."
                data-caption-split="Side by side: one parser fix restored more than 85 missing call edges across the repository.">
@@ -396,18 +396,18 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 2: <code>cli-analysis</code> Layer (<code>C4</code>, <code>C5</code>, <code>C7</code>, <code>C8</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis is flagged for flat-folder coupling, and discover.mjs and doctor.mjs route file imports through checker.mjs.</span>
+              <span class="ex-compare-caption" data-compare-caption>Side by side: unnecessary re-exports are removed, duplicate helpers are merged, and the coupling warning is cleared.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="cli-analysis comparison">
-                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="before">Before</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
-                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="split">Side by side</button>
               </div>
               <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size cli-analysis screenshot">Expand ↗</button>
             </div>
           </div>
-          <div class="ex-compare-stage" data-mode="before"
+          <div class="ex-compare-stage" data-mode="split"
                data-caption-before="Before: cli-analysis is flagged for flat-folder coupling, and discover.mjs and doctor.mjs route file imports through checker.mjs."
                data-caption-after="After: the analysis layer sits cleanly in scripts/clarity_cli/analysis/, imports files.mjs directly, and deletes ~150 duplicated lines."
                data-caption-split="Side by side: unnecessary re-exports are removed, duplicate helpers are merged, and the coupling warning is cleared.">
@@ -447,18 +447,18 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 2: <code>viewer</code> Component Modules (<code>C3</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: the viewer has only 3 files, with 1,655-line app.js carrying almost all of the logic.</span>
+              <span class="ex-compare-caption" data-compare-caption>Side by side: graph projection and SVG rendering move into dedicated modules while keeping the viewer free of external dependencies.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="viewer component comparison">
-                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="before">Before</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
-                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="split">Side by side</button>
               </div>
               <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size viewer component screenshot">Expand ↗</button>
             </div>
           </div>
-          <div class="ex-compare-stage" data-mode="before"
+          <div class="ex-compare-stage" data-mode="split"
                data-caption-before="Before: the viewer has only 3 files, with 1,655-line app.js carrying almost all of the logic."
                data-caption-after="After: the viewer is split into 5 balanced modules—app.js (884 lines), inspector.js (588), layout.js (487), graph_model.js (408), and renderer.js (371)."
                data-caption-split="Side by side: graph projection and SVG rendering move into dedicated modules while keeping the viewer free of external dependencies.">
@@ -477,18 +477,18 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 3: <code>viewer/app.js</code> Internal Symbol Graph (<code>C3</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: 57 tightly coupled functions inside app.js crowd into three wide rows.</span>
+              <span class="ex-compare-caption" data-compare-caption>Side by side: an overgrown 1,655-line file becomes a focused controller with clear module boundaries.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="viewer app.js symbol graph comparison">
-                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="before">Before</button>
+                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="before">Before</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="after">After</button>
-                <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-compare-mode="split">Side by side</button>
+                <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-compare-mode="split">Side by side</button>
               </div>
               <button class="ex-zoom-btn" type="button" data-zoom-trigger aria-label="Open full-size viewer app.js screenshot">Expand ↗</button>
             </div>
           </div>
-          <div class="ex-compare-stage" data-mode="before"
+          <div class="ex-compare-stage" data-mode="split"
                data-caption-before="Before: 57 tightly coupled functions inside app.js crowd into three wide rows."
                data-caption-after="After: app.js shrinks to 36 controller functions that delegate cleanly to graph_model.js, renderer.js, layout.js, and inspector.js."
                data-caption-split="Side by side: an overgrown 1,655-line file becomes a focused controller with clear module boundaries.">
