@@ -1,8 +1,8 @@
-# Clarity Decouple
+# Clarity Split
 
-Separate mixed concerns and restore clean component boundaries: split mixed-concern monoliths, move misplaced code and split writers back to their single owner, break component dependency cycles, and align flat directories to declared layers—while preserving exact external behavior.
+Split mixed-concern modules along clear responsibility boundaries, move misplaced code and split writers back to their single owner, break component dependency cycles, and align flat directories to declared layers—while preserving exact external behavior.
 
-*(Boundary fence: `decouple` owns **structural separation and ownership placement**. To merge over-split sibling files or sibling cycles, use [defrag.md](defrag.md); to consolidate duplicated logic with no ownership leak, use [extract.md](extract.md); to delete unnecessary wrappers or flatten control flow, use [simplify.md](simplify.md); to improve naming, signatures, comments, or error context, use [polish.md](polish.md).)*
+*(Boundary fence: `split` owns **structural separation and ownership placement**. To merge over-split sibling files or sibling cycles, use [defrag.md](defrag.md); to consolidate duplicated logic with no ownership leak, use [extract.md](extract.md); to delete unnecessary wrappers or flatten control flow, use [simplify.md](simplify.md); to improve naming, signatures, comments, or error context, use [polish.md](polish.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, open ledger, and baseline
 
@@ -50,7 +50,7 @@ Emit a brief progress note, then run:
 Confirm zero new `forbid_imports` violations or cycles, cleared target boundary/coupling issues, and all verification commands passing. Close any resolved findings in `.clarity/ledger.json` via `clarity ledger update <ID> --status fixed --note "..."`.
 
 Report concisely:
-- **Modules decoupled / code relocated** (clickable links to old & new locations)
+- **Modules split / code relocated** (clickable links to old & new locations)
 - **Dependency & structure delta** (cycles/leaks cleared, before → after file layout)
 - **Verification**: `clarity check` + `clarity verify` results
 

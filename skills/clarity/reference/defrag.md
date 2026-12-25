@@ -2,7 +2,7 @@
 
 Merge arbitrarily fragmented sibling files—circular sibling pairs (`a <-> b`), standalone micro-file re-export files, and single types or workflows shattered across many files—back into cohesive files that restore a linear top-to-bottom human reading flow while preserving exact external behavior.
 
-*(Boundary fence: `defrag` owns **file-graph consolidation**—merging over-split sibling files and deleting standalone re-export files. To split mixed-concern modules or move misplaced code across boundaries, use [decouple.md](decouple.md); to remove inline pass-through re-exports or unnecessary wrappers inside a file, use [simplify.md](simplify.md).)*
+*(Boundary fence: `defrag` owns **file-graph consolidation**—merging over-split sibling files and deleting standalone re-export files. To split mixed-concern modules or move misplaced code across boundaries, use [split.md](split.md); to remove inline pass-through re-exports or unnecessary wrappers inside a file, use [simplify.md](simplify.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, open ledger, and baseline
 

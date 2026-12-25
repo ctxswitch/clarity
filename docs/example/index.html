@@ -121,7 +121,7 @@
           <a href="#stage-init">1. Map boundaries</a>
           <a href="#stage-evaluate">2. Dissect, then audit</a>
           <a href="#stage-bugs">3. Fix bugs &amp; duplication</a>
-          <a href="#stage-decouple">4. Decouple CLI &amp; viewer</a>
+          <a href="#stage-split">4. Split CLI &amp; viewer</a>
           <a href="#stage-verify">5. Align folders &amp; verify</a>
         </nav>
       </div>
@@ -279,28 +279,28 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-danger">P0</span></td>
                 <td><code>hooks.mjs</code> and <code>ledger.mjs</code> wrote directly to <code>.clarity/boundaries.json</code> instead of going through <code>config.mjs</code>.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity split</code></td>
               </tr>
               <tr>
                 <td><code>C2</code></td>
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td>Interactive prompts, stdin/stdout handling, and shutdown signals lived inside library modules (<code>install.mjs</code>, <code>hook_run.mjs</code>, <code>viz_server.mjs</code>) instead of <code>cli.mjs</code>.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity split</code></td>
               </tr>
               <tr>
                 <td><code>C3</code></td>
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>viewer/app.js</code> grew to 1,655 lines mixing six unrelated jobs in one file, making graph logic impossible to unit-test. The help dialog also cited a stale <code>ledger.jsonl</code> filename.</td>
-                <td><code>/clarity decouple</code> · <code>/clarity polish</code></td>
+                <td><code>/clarity split</code> · <code>/clarity polish</code></td>
               </tr>
               <tr>
                 <td><code>C8</code></td>
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td>All 18 CLI files across five layers lived flat in <code>scripts/clarity_cli/</code>, forcing per-file config entries and triggering a sibling-coupling warning.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity split</code></td>
               </tr>
               <tr>
                 <td><code>C4</code></td>
@@ -424,20 +424,20 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
     </section>
 
     <!-- ===================================================================
-         STAGE 4 — Decouple CLI Wiring and Split the 1,655-Line Viewer
+         STAGE 4 — Split Ownership Leaks and the 1,655-Line Viewer
          =================================================================== -->
-    <section class="section" id="stage-decouple">
+    <section class="section" id="stage-split">
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">4. Decouple ownership leaks and split the 1,655-line viewer</h2>
+            <h2 class="section-title">4. Split ownership leaks and the 1,655-line viewer</h2>
             <p class="section-sub">
               Next, we worked through the structural findings from <code>dissect</code>. First, we moved direct <code>.clarity/boundaries.json</code> writes out of <code>hooks.mjs</code> and <code>ledger.mjs</code> into a single writer in <code>config.mjs</code> (<code>C1</code>), and moved interactive prompts, stdin/stdout handling, and shutdown signals out of <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code> back into <code>cli.mjs</code> (<code>C2</code>). Then we split <code>viewer/app.js</code> (<code>C3</code>)—which had grown to 1,655 lines mixing six jobs in one DOM-bound file—into <code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node), <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights), and an 884-line controller in <code>viewer/app.js</code>, and corrected the stale <code>ledger.jsonl</code> reference in <code>viewer/index.html</code>.
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity decouple C1 C2</code>
-            <code>/clarity decouple viewer/app.js</code>
+            <code>/clarity split C1 C2</code>
+            <code>/clarity split viewer/app.js</code>
             <code>/clarity polish viewer/index.html</code>
           </div>
         </div>
@@ -463,11 +463,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: graph projection and SVG rendering move into dedicated modules while keeping the viewer free of external dependencies.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · 3 files (app.js 1,655 lines)</span>
-              <img src="../assets/example/before-viewer.png" alt="viewer component before decoupling showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
+              <img src="../assets/example/before-viewer.png" alt="viewer component before splitting showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · 5 focused modules</span>
-              <img src="../assets/example/after-viewer.png" alt="viewer component after decoupling into five focused modules" loading="lazy" width="1440" height="900" />
+              <img src="../assets/example/after-viewer.png" alt="viewer component after splitting into five focused modules" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -493,11 +493,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
                data-caption-split="Side by side: an overgrown 1,655-line file becomes a focused controller with clear module boundaries.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · 57 functions</span>
-              <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before decoupling showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
+              <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before splitting showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · 36 controller functions</span>
-              <img src="../assets/example/after-viewer-app.png" alt="viewer app.js symbol graph after decoupling showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
+              <img src="../assets/example/after-viewer-app.png" alt="viewer app.js symbol graph after splitting showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
             </div>
           </div>
         </figure>
@@ -513,11 +513,11 @@ Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintain
           <div>
             <h2 class="section-title">5. Match directories to layers and re-verify</h2>
             <p class="section-sub">
-              Finally, we used <code>/clarity decouple</code> on <code>C8</code> to move the CLI files into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> subdirectories while keeping <code>cli.mjs</code> at the root. That aligned the folder structure with the five architectural layers, replaced 18 individual file paths in config with 4 directory globs, and cleared the last coupling warning. Re-running <code>/clarity doctor</code>, <code>/clarity dissect</code>, <code>/clarity audit</code>, and the test suite confirmed all nine findings were resolved at <code>4/4</code> without breaking existing behavior.
+              Finally, we used <code>/clarity split</code> on <code>C8</code> to move the CLI files into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> subdirectories while keeping <code>cli.mjs</code> at the root. That aligned the folder structure with the five architectural layers, replaced 18 individual file paths in config with 4 directory globs, and cleared the last coupling warning. Re-running <code>/clarity doctor</code>, <code>/clarity dissect</code>, <code>/clarity audit</code>, and the test suite confirmed all nine findings were resolved at <code>4/4</code> without breaking existing behavior.
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity decouple scripts/clarity_cli</code>
+            <code>/clarity split scripts/clarity_cli</code>
             <code>/clarity doctor</code>
             <code>/clarity dissect</code>
           </div>
@@ -596,6 +596,6 @@ Verification: 12/12 tests passed.</pre>
     </div>
   </div>
 
-  <script src="../app.js?v=20261224e" defer></script>
+  <script src="../app.js?v=20261224f" defer></script>
 </body>
 </html>

@@ -242,7 +242,7 @@
       syntax: "/clarity review [diff]",
       desc: "Reviews your branch diff in a separate read-only session to catch both structural and code-health regressions introduced or worsened by your changes, with a 1–4 rating.",
       when: "Run before opening a pull request or after a fast multi-file agent session.",
-      preview: `> /clarity review\n\nRating: 2/4 | Findings: 1 P0, 1 P1, 0 P2, 0 P3\n  [P0] Boundary violation in api/handler.ts -> db/client.ts\n       -> Run /clarity decouple to restore the boundary.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one helper.`,
+      preview: `> /clarity review\n\nRating: 2/4 | Findings: 1 P0, 1 P1, 0 P2, 0 P3\n  [P0] Boundary violation in api/handler.ts -> db/client.ts\n       -> Run /clarity split to restore the boundary.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one helper.`,
       note: "Catches both structural drift and code-health issues introduced by your branch.",
     },
     {
@@ -260,7 +260,7 @@
       syntax: "/clarity dissect [target]",
       desc: "Runs an isolated structural teardown covering component ownership, split writers, dependency cycles, layer alignment, mixed-concern monoliths, and over-split folders.",
       when: "Run when boundaries feel blurred, coupling is growing, or modules are over-split.",
-      preview: `> /clarity dissect scripts/clarity_cli\n\nRating: 2/4 | Findings: 1 P0, 2 P1, 1 P2, 0 P3\n  ownership:   1/4  (split config writer -> /clarity decouple)\n  modularity:  2/4  (flat layer folder & mixed viewer -> /clarity decouple)`,
+      preview: `> /clarity dissect scripts/clarity_cli\n\nRating: 2/4 | Findings: 1 P0, 2 P1, 1 P2, 0 P3\n  ownership:   1/4  (split config writer -> /clarity split)\n  modularity:  2/4  (flat layer folder & mixed viewer -> /clarity split)`,
       note: "Focuses strictly on ownership boundaries, dependencies, and module structure.",
     },
     {
@@ -273,12 +273,12 @@
       note: "Runs 100% locally in your browser with zero external services.",
     },
     {
-      name: "decouple",
+      name: "split",
       cat: "Act",
-      syntax: "/clarity decouple [target]",
+      syntax: "/clarity split [target]",
       desc: "Splits mixed-concern files, moves misplaced code and split writers back to their single owner, breaks component cycles, and aligns flat folders to declared layers.",
       when: "Use when one module absorbs another component's job, state has split writers, or layers sit flat in one folder.",
-      preview: `> /clarity decouple viewer/app.js\n\nSplit viewer/app.js along clean responsibilities:\n  - Extracted viewer/graph_model.js (pure graph projection)\n  - Extracted viewer/renderer.js (SVG drawing & highlights)\n  - Verified 0 boundary violations & all tests passing`,
+      preview: `> /clarity split viewer/app.js\n\nSplit viewer/app.js along clean responsibilities:\n  - Extracted viewer/graph_model.js (pure graph projection)\n  - Extracted viewer/renderer.js (SVG drawing & highlights)\n  - Verified 0 boundary violations & all tests passing`,
       note: "Restores clean separation and single ownership between declared components.",
     },
     {

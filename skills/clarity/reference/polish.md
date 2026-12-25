@@ -2,7 +2,7 @@
 
 Improve **human comprehension, readability, and incident diagnosability** on a targeted module, file, or diff—while preserving exact external behavior.
 
-*(Boundary fence: `polish` exclusively owns **human legibility & diagnosability**—naming, typed signatures, surfacing the happy path, un-compressing dense code, verifying/deleting stale & narrative comments, and enriching error context. Unlike `simplify` (which deletes unnecessary abstractions and flattens control-flow mechanics), `polish` is explicitly permitted to **add** lines when doing so lowers human cognitive load—while actively **removing** noisy narrative and false-truth comments. For removing wrappers or dead abstractions, use [simplify.md](simplify.md); for cross-component moves or mixed-concern splits, use [decouple.md](decouple.md); for merging over-split sibling files, use [defrag.md](defrag.md); for deduplicating logic across callers, use [extract.md](extract.md).)*
+*(Boundary fence: `polish` exclusively owns **human legibility & diagnosability**—naming, typed signatures, surfacing the happy path, un-compressing dense code, verifying/deleting stale & narrative comments, and enriching error context. Unlike `simplify` (which deletes unnecessary abstractions and flattens control-flow mechanics), `polish` is explicitly permitted to **add** lines when doing so lowers human cognitive load—while actively **removing** noisy narrative and false-truth comments. For removing wrappers or dead abstractions, use [simplify.md](simplify.md); for cross-component moves or mixed-concern splits, use [split.md](split.md); for merging over-split sibling files, use [defrag.md](defrag.md); for deduplicating logic across callers, use [extract.md](extract.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, and open ledger
 
@@ -37,7 +37,7 @@ If the code already reads clearly for a human, **say so and stop**—never rewri
 ## Step 3: Apply with exact behavior preservation
 
 - Preserve all public contracts, error types/codes where contracted, ordering, concurrency invariants, and edge cases.
-- Do not mix in speculative new abstractions, wrapper deletion (use [simplify.md](simplify.md)), cross-component moves (use [decouple.md](decouple.md)), over-split file merges (use [defrag.md](defrag.md)), or deduplication across callers (use [extract.md](extract.md)).
+- Do not mix in speculative new abstractions, wrapper deletion (use [simplify.md](simplify.md)), cross-component moves (use [split.md](split.md)), over-split file merges (use [defrag.md](defrag.md)), or deduplication across callers (use [extract.md](extract.md)).
 
 ## Step 4: Verify and report
 

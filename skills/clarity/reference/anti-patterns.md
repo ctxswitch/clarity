@@ -1,6 +1,6 @@
 # Clarity Anti-Patterns & Diagnostic Tests
 
-Load this before evaluating code (`review`, `audit`, `dissect`) and immediately before refactoring (`decouple`, `defrag`, `simplify`, `extract`, `polish`). Focus on ownership, modularity, correctness, duplication, simplicity, and **human comprehension**—never chase arbitrary line counts or formatting trivia.
+Load this before evaluating code (`review`, `audit`, `dissect`) and immediately before refactoring (`split`, `defrag`, `simplify`, `extract`, `polish`). Focus on ownership, modularity, correctness, duplication, simplicity, and **human comprehension**—never chase arbitrary line counts or formatting trivia.
 
 ## The Five Diagnostic Tests
 

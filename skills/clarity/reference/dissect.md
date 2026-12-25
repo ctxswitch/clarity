@@ -40,8 +40,8 @@ Instruct the sub-agent to:
    - **Ownership & Boundaries (`ownership`):** `forbid_imports` leaks, `must_not_know` breaches, split writers mutating the same file/state/table outside its single owner, transport/handler bloat, fat entrypoints, unowned dumping-grounds (`utils/`, `common/`), over-exposed `pub` API surfaces.
    - **Modularity & Coupling (`modularity`):**
      - *Component dependency cycles* (`A -> B -> A`) and the cleanest edge to break each cycle; hub/god components; unexpected cross-layer shortcuts.
-     - *Mixed-concern monoliths* combining unrelated responsibilities that should be split along clear boundaries (`decouple`).
-     - *Flat-folder layer mismatches* where multiple declared layers sit flat in one directory instead of matching their layer boundaries (`decouple`).
+     - *Mixed-concern monoliths* combining unrelated responsibilities that should be split along clear boundaries (`split`).
+     - *Flat-folder layer mismatches* where multiple declared layers sit flat in one directory instead of matching their layer boundaries (`split`).
      - *Over-split / fragmented directories* (`fragmentation_signals`: mutual sibling import cycles `a <-> b`, inherent `impl` blocks scattered across 3+ files, standalone micro-file re-export files, over-sharded small folders) that break top-to-bottom reading flow and should be merged (`defrag`).
    - *(Leave correctness bugs, duplicated helpers, local control-flow simplification, and human readability polish to `audit`.)*
    - Report `fixed`, `still_open`, or `partially_fixed` for any overlapping open structural ledger findings.
@@ -64,7 +64,7 @@ Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, de
 5. **Prior Findings Check** *(if any overlapped)*
 6. **Structural Findings** (grouped `P0` → `P1` → `P2` → `P3`, with assigned `C<n>` ledger IDs and clickable links).
 7. **Recommended Actions (Ordered Sequence)**: map **every** actionable finding (`P0` → `P1` → `P2`, boundary moves & cycle breaks first, then mixed-concern splits and layer alignment, then over-split merges) into a numbered command list with concise focus context:
-   - Only recommend commands from `/clarity decouple`, `/clarity defrag`, `/clarity waive` (plus `/clarity init` only for unowned modules). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity dissect <target>` as the single final re-verification step if any changes were recommended.
+   - Only recommend commands from `/clarity split`, `/clarity defrag`, `/clarity waive` (plus `/clarity init` only for unowned modules). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity dissect <target>` as the single final re-verification step if any changes were recommended.
 8. **What Holds Cleanly**
 9. **Ledger line**: `Open ledger: X P0, Y P1, Z P2, W P3`.
 

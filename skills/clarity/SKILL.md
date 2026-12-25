@@ -5,7 +5,7 @@ description: >-
   Stateful architecture and code-health skill for new changes and existing
   codebases. Use when the user asks for a clarity review, codebase audit,
   structural dissection, ownership/boundary check, interactive codebase
-  visualization, decoupling/splitting mixed modules, defragging/consolidating
+  visualization, splitting mixed modules, defragging/consolidating
   over-split files, code simplification pass, duplicate helper extraction,
   human readability polish, pre-code architecture blueprint, boundary health
   doctor, or to initialize and enforce component boundary rules.
@@ -36,7 +36,7 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 | | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity & human maintainability | [reference/audit.md](reference/audit.md) |
 | | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency graph, cycles, splits & fragmentation | [reference/dissect.md](reference/dissect.md) |
 | | `visualize [target]` | Local interactive architecture viewer: drill down from components → files → functional call paths | [reference/visualize.md](reference/visualize.md) |
-| **Act** | `decouple [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles & align layers | [reference/decouple.md](reference/decouple.md) |
+| **Act** | `split [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles & align layers | [reference/split.md](reference/split.md) |
 | | `defrag [target]` | Merge over-split sibling files, sibling cycles, and standalone re-export files into cohesive files | [reference/defrag.md](reference/defrag.md) |
 | | `simplify [target]` | Delete unnecessary abstractions, wrappers, inline re-exports, dead weight & tangled control flow | [reference/simplify.md](reference/simplify.md) |
 | | `extract [target]` | Consolidate duplicated logic across 2+ callers into one shared helper and migrate all callers | [reference/extract.md](reference/extract.md) |
@@ -52,7 +52,7 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 ## Hard Invariants
 
 1. **Isolated reviewer:** `review`, `audit`, and `dissect` MUST delegate code inspection to one fresh read-only sub-agent whenever a sub-agent tool is exposed. Only fall back inline if no sub-agent tool exists, and prefix the report with `⚠️ DEGRADED: inline <command> (no sub-agent tool exposed)`.
-2. **Evidence before edits:** `decouple`, `defrag`, `simplify`, `extract`, and `polish` MUST read [reference/anti-patterns.md](reference/anti-patterns.md) immediately before editing code and MUST run both `clarity check` and `clarity verify` before declaring success or marking findings `fixed`. (Early refusal in `extract`, `decouple`, or `defrag` Step 2 makes zero edits and skips `clarity verify`.)
+2. **Evidence before edits:** `split`, `defrag`, `simplify`, `extract`, and `polish` MUST read [reference/anti-patterns.md](reference/anti-patterns.md) immediately before editing code and MUST run both `clarity check` and `clarity verify` before declaring success or marking findings `fixed`. (Early refusal in `extract`, `split`, or `defrag` Step 2 makes zero edits and skips `clarity verify`.)
 3. **Never repair drift as a side effect:** Do not edit `.clarity/boundaries.json` or product code as a side effect of another command; report config drift in one line and let the user invoke `doctor` or `init`.
 4. **No silent waivers:** Never add a waiver to `.clarity/boundaries.json` without explicit user confirmation and a concrete reason.
 5. **Deliver before bookkeeping:** Evaluation commands (`review`, `audit`, `dissect`) always present the full report + 1–4 rating + ordered **Recommended Actions** first, persist confirmed findings to `.clarity/ledger.json`, and close with targeted triage questions last.

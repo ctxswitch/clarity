@@ -2,7 +2,7 @@
 
 Consolidate genuinely duplicated logic across 2+ callers into one clean, well-owned shared helper, migrate every caller, delete the dead copies, and verify exact behavior preservation.
 
-*(Boundary fence: `extract` owns **deduplicating repeated logic** where no cross-component ownership leak exists. If two modules are both mutating state owned by a third component—a split writer or ownership violation—use [decouple.md](decouple.md) to restore single ownership. For single-file cleanup or deleting wrappers, use [simplify.md](simplify.md).)*
+*(Boundary fence: `extract` owns **deduplicating repeated logic** where no cross-component ownership leak exists. If two modules are both mutating state owned by a third component—a split writer or ownership violation—use [split.md](split.md) to restore single ownership. For single-file cleanup or deleting wrappers, use [simplify.md](simplify.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, and open ledger
 

@@ -94,7 +94,7 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 | | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity, and human maintainability |
 | | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency cycles, layer alignment, and module splits |
 | | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
-| **Act** | `decouple [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
+| **Act** | `split [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and standalone re-export files into cohesive files |
 | | `simplify [target]` | Delete unnecessary abstractions, wrappers, inline re-exports, dead weight, and tangled control flow |
 | | `extract [target]` | Consolidate duplicated logic across 2+ callers into one shared helper and migrate all callers |

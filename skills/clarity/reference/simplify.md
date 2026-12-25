@@ -2,7 +2,7 @@
 
 Remove excess mechanics, indirection, and structural/algorithmic complexity from a targeted module, file set, or diff—stripping over-engineering down to the simplest direct implementation while preserving exact external behavior.
 
-*(Boundary fence: `simplify` owns **deleting unnecessary abstractions and flattening mechanical complexity**. For human readability—renaming vague identifiers, replacing mystery booleans/tuples with named types, breaking up dense chained expressions, deleting stale/narrative comments, and improving error context—use [polish.md](polish.md). For splitting mixed-concern files or moving misplaced code across boundaries, use [decouple.md](decouple.md); for merging over-split sibling files, use [defrag.md](defrag.md); for consolidating duplicated logic across callers, use [extract.md](extract.md).)*
+*(Boundary fence: `simplify` owns **deleting unnecessary abstractions and flattening mechanical complexity**. For human readability—renaming vague identifiers, replacing mystery booleans/tuples with named types, breaking up dense chained expressions, deleting stale/narrative comments, and improving error context—use [polish.md](polish.md). For splitting mixed-concern files or moving misplaced code across boundaries, use [split.md](split.md); for merging over-split sibling files, use [defrag.md](defrag.md); for consolidating duplicated logic across callers, use [extract.md](extract.md).)*
 
 ## Step 1: Load anti-patterns, open ledger, and baseline
 

@@ -71,7 +71,7 @@ Deliver the full report in chat:
 4. **Prior Findings Check** *(if applicable)*: `ID`: `fixed` / `still_open` / `partially_fixed` with one-line evidence.
 5. **Findings** (grouped `P0` → `P1` → `P2` → `P3`, with ledger IDs and clickable file links).
 6. **Recommended Actions (Ordered Sequence)**: map **every** actionable finding introduced/worsened by the diff (`P0` → `P1` → `P2`) into a numbered list with concise focus context:
-   - Structural/health refactors → `/clarity decouple`, `/clarity defrag`, `/clarity simplify`, `/clarity extract`, `/clarity polish`, or `/clarity waive`.
+   - Structural/health refactors → `/clarity split`, `/clarity defrag`, `/clarity simplify`, `/clarity extract`, `/clarity polish`, or `/clarity waive`.
    - `correctness` bugs → direct bug fix + regression test (followed by `clarity verify` and closing the ledger ID).
    - Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity review` as the single final re-verification step if any changes were recommended.
 7. **What Works Well**: 1–3 bullets.
