@@ -279,7 +279,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-danger">P0</span></td>
                 <td><code>hooks.mjs</code> and <code>ledger.mjs</code> wrote directly to <code>.clarity/boundaries.json</code> instead of going through <code>config.mjs</code>.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity extract</code></td>
               </tr>
               <tr>
                 <td><code>C2</code></td>
@@ -300,7 +300,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td>All 18 CLI files across five layers lived flat in <code>scripts/clarity_cli/</code>, forcing per-file config entries and triggering a sibling-coupling warning.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity fix</code></td>
               </tr>
               <tr>
                 <td><code>C4</code></td>
@@ -357,7 +357,7 @@ Health summary: 3 P1, 2 P2
           </div>
           <div class="ex-cmd-stack">
             <code>/clarity fix C5 C6 C9</code>
-            <code>/clarity extract C4</code>
+            <code>/clarity extract C1 C4</code>
             <code>/clarity simplify C7</code>
           </div>
         </div>
@@ -516,7 +516,7 @@ Health summary: 3 P1, 2 P2
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity decouple scripts/clarity_cli/</code>
+            <code>/clarity fix C8</code>
             <code>/clarity doctor</code>
             <code>/clarity dissect</code>
           </div>
