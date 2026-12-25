@@ -19,7 +19,7 @@ Keep it sharp and proportional to the task (5–10 bullets for a small feature; 
    - For each new piece of state, logic, or I/O, name the exact owning component and file/module path.
    - Explicitly state **negative ownership** (`must_not_know`) and cite every governing **named rule** from `.clarity/boundaries.json` (`rules`) that constrains this feature.
 2. **Seam & Abstraction Decisions (Deletion Test Up Front):**
-   - State where direct concrete calls suffice (default) vs. where a trait/interface/shared module is genuinely earned by multiple callers or a strict boundary today.
+   - State where direct concrete calls suffice (default) vs. where a trait/interface/shared module is genuinely needed by multiple callers or a strict boundary today.
    - Name any existing shared primitive to reuse instead of re-implementing.
 3. **Dependency & Data Flow:**
    - Exact direction of dependencies (confirming zero `forbid_imports` leaks and zero new component cycles).

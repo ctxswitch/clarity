@@ -31,7 +31,7 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 | **Setup** | `init` | Inspect repo + confirm boundaries → write `.clarity/boundaries.json` & `.clarity/ledger.json` | [reference/init.md](reference/init.md) |
 | | `doctor` | Detect dead globs, unused waivers, unowned modules, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
 | | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
-| **Design** | `blueprint [feature]` | No-code Seam Blueprint before coding (ownership, placement, earned abstractions) | [reference/blueprint.md](reference/blueprint.md) |
+| **Design** | `blueprint [feature]` | No-code Seam Blueprint before coding (ownership, placement, justified abstractions) | [reference/blueprint.md](reference/blueprint.md) |
 | **Evaluate** | `review [diff]` | Diff gate catching both code-health and structural defects between changes (fresh sub-agent + ledger) | [reference/review.md](reference/review.md) |
 | | `audit [target]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability & config health | [reference/audit.md](reference/audit.md) |
 | | `dissect [target]` | Structural & architectural teardown: ownership boundaries, seams, dependency graph, cycles & splits | [reference/dissect.md](reference/dissect.md) |

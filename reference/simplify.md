@@ -1,6 +1,6 @@
 # Clarity Simplify
 
-A ruthless simplification and deletion pass on a targeted module, file set, or recent diff. Strip over-engineering, unearned indirection, and cognitive drag down to the simplest optimal implementation—while preserving exact external behavior.
+A ruthless simplification and deletion pass on a targeted module, file set, or recent diff. Strip over-engineering, unnecessary indirection, and cognitive drag down to the simplest optimal implementation—while preserving exact external behavior.
 
 *(To split mixed-concern monoliths or move misplaced code across ownership boundaries, use [decouple.md](decouple.md); to merge over-split sibling files or circular sibling pairs back into cohesive files, use [defrag.md](defrag.md); to consolidate duplicated copies into a shared seam, use [extract.md](extract.md); to improve human naming, types, comment hygiene, and error context, use [polish.md](polish.md).)*
 
@@ -21,7 +21,7 @@ Note starting file counts, per-file `file_metrics` (`non_test_loc`), and overlap
 
 Read the target files and their real callers (never guess whether an abstraction has a second caller—search for references). Apply the **Five Diagnostic Tests**:
 
-- **Delete unearned abstractions (Deletion Test):**
+- **Delete unnecessary abstractions (Deletion Test):**
   - Single-implementation traits/interfaces with no genuine boundary or test-double requirement → inline concrete type.
   - Pass-through wrapper structs, facades, or one-line forwarding helpers → delete and call the real owner directly.
   - Speculative generics, factory functions, registries, or dead struct fields/enums/flags with one live mode → replace with direct code.

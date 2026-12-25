@@ -15,14 +15,14 @@ Identify genuinely duplicated logic or recurring shared patterns, extract them i
 <skill-dir>/scripts/clarity ledger list --status open --json
 ```
 
-## Step 2: Verify extraction is actually earned (5 Gates)
+## Step 2: Verify extraction is actually justified (5 Gates)
 
 Search the target area (and sibling modules) for all instances of the repeated logic. A candidate MUST pass **all five gates**:
 
-1. **Earned caller count:** At least **2 callers** when the duplicated logic is non-trivial and lockstep drift causes bugs (e.g., 2+ files or 2 diverging parsing/validation entry paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
+1. **Sufficient caller count:** At least **2 callers** when the duplicated logic is non-trivial and lockstep drift causes bugs (e.g., 2+ files or 2 diverging parsing/validation entry paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
 2. **Same domain intent:** The copies enforce the *same concept/invariant*, not unrelated flows that merely look syntactically similar right now. (Extracting coincidental similarity couples independent axes and creates flag-bloated helpers.)
 3. **Substantive invariant (anti-stdlib-wrapper):** The repeated logic must carry real behavior or an invariant worth owning—never extract 1-line stdlib predicates (e.g., `s.contains('\0')`) or thin struct-wiring wrappers that fail the Deletion Test.
-4. **Clear owner exists (or is earned):** You can name the exact owning component/module—**never** dump domain logic into a generic `utils/`, `helpers/`, or `common/` grab-bag.
+4. **Clear owner exists:** You can name the exact owning component/module—**never** dump domain logic into a generic `utils/`, `helpers/`, or `common/` grab-bag.
 5. **No boundary violation:** Every caller is allowed to depend on the target owner under `.clarity/boundaries.json` (zero new `forbid_imports` leaks or component cycles).
 
 **Early refusal path:** If no candidate passes all 5 gates, make **zero file edits**, skip Steps 3–5 (`clarity verify` is not needed), and report concisely which candidates were evaluated and which gate each failed.

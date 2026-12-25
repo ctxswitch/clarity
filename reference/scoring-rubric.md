@@ -24,7 +24,7 @@ Assign every finding to **exactly one** primary category—never double-count a 
 - **`P1` — Material Clarity, Complexity, or Human-Maintainability Drag:**
   - Genuine mixed-concern sprawl or a monolithic function with high cognitive load / buried happy path that significantly impedes human comprehension (never triggered by raw LOC alone on a cohesive file).
   - Split ownership *within* one component causing duplicated guards or latent bugs.
-  - Clear over-engineering: unearned abstraction adding 2+ cross-file hops, excessive splitting / LOC-driven fragmentation breaking human reading flow (mutual sibling cycles, shattered single-type `impl`s, or over-sharded small modules that should be merged back together), or dead fields confusing callers.
+  - Clear over-engineering: unnecessary abstraction adding 2+ cross-file hops, excessive splitting / LOC-driven fragmentation breaking human reading flow (mutual sibling cycles, shattered single-type `impl`s, or over-sharded small modules that should be merged back together), or dead fields confusing callers.
   - Duplicated **validation, parsing, error-classification, or state-transition logic across 2+ entry paths or files** that can silently drift (even within one file).
   - Suboptimal data/control path causing wasted work (sequential N-query lookups where one JOIN fits, futile retries on static config, silent error swallowing).
   - Serious human-comprehension hazard: false-truth or contradictory comments claiming invariants, ownership rules, or safety guarantees the code does not actually enforce; undocumented non-obvious lock/race traps likely to cause bugs on future edits; dishonest names hiding mutation/I/O; or opaque errors making production failures undiagnosable.

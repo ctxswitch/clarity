@@ -1,6 +1,6 @@
 # Clarity Anti-Patterns & Diagnostic Tests
 
-Load this before reviewing code (`review`, `dissect`, `audit`) and immediately before refactoring (`fix`, `decouple`, `defrag`, `simplify`, `extract`, `polish`). Focus on ownership, earned abstraction, duplication, algorithmic simplicity, and **human comprehension**—never chase arbitrary line counts or formatting trivia.
+Load this before reviewing code (`review`, `dissect`, `audit`) and immediately before refactoring (`fix`, `decouple`, `defrag`, `simplify`, `extract`, `polish`). Focus on ownership, necessary abstractions, duplication, algorithmic simplicity, and **human comprehension**—never chase arbitrary line counts or formatting trivia.
 
 ## The Five Diagnostic Tests
 
@@ -9,9 +9,9 @@ Run these concrete tests on every non-trivial module, type, or function in scope
 1. **The Owner Test (Positive & Negative Ownership)**
    *If this state, query, or decision moved to component B, would component A even need to know it exists?*
    Check both directions: A knowing too much about B's internals, and A carrying plumbing that only exists to serve B.
-2. **The Deletion Test (Earned Abstraction)**
+2. **The Deletion Test (Necessary Abstraction)**
    *If you delete or inline this trait, interface, wrapper struct, or helper function, what actually breaks?*
-   If there is only one caller/implementation and no real boundary, polymorphism, or test-double need, the abstraction has not earned its keep.
+   If there is only one caller/implementation and no real boundary, polymorphism, or test-double need, the abstraction is unnecessary.
 3. **The Change-Impact Trace (Coupling & Duplication)**
    *If one business rule changes, how many files or layers must change in lockstep?*
    Shotgun edits across 4+ files for a single concept indicate leaked ownership or duplicated logic.
