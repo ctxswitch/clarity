@@ -22,30 +22,27 @@ If the user has not already stated their preferences, ask concisely:
 
 ## Step 3: Install Clarity
 
-Identify the active coding agent (`antigravity`, `claude`, `codex`, `cursor`, `gemini`, `copilot`, or `grok`) and run the bundled installer non-interactively:
+Install Clarity using the Agent Skills CLI (`skills`), targeting the active agent (`-a <agent>`) or letting it auto-detect:
 
 ```bash
-# Project-local install (add --hooks if the user opted into boundary hooks):
-npx --yes @ctxswitch/clarity@latest install -y --providers=<agent> --scope=project
+# Project-local install:
+npx --yes skills add ctxswitch/clarity -y
 
-# Or global install (all agents except GitHub Copilot, which is project-only):
-npx --yes @ctxswitch/clarity@latest install -y --providers=<agent> --scope=global
+# Or global install:
+npx --yes skills add ctxswitch/clarity -g -y
 ```
 
-*(Fallback if npm is unavailable: `npx skills add ctxswitch/clarity` for project-local or `npx skills add ctxswitch/clarity -g` for global.)*
+This installs only the self-contained skill payload (`SKILL.md`, `reference/`, `scripts/`, `viewer/`) into the active agent's skill directory (e.g., `.agents/skills/clarity`, `.claude/skills/clarity`, `.cursor/skills/clarity`, `.gemini/skills/clarity`, `.github/skills/clarity`, or `.grok/skills/clarity`).
 
-The installer copies only the skill files (`SKILL.md`, `reference/`, `scripts/`, `viewer/`) into the exact skill directory for the active harness (never leaving a nested `.git/` directory):
-- **Antigravity:** `.agents/skills/clarity` (project) · `~/.gemini/config/skills/clarity` (global)
-- **Claude Code:** `.claude/skills/clarity` (project) · `~/.claude/skills/clarity` (global)
-- **Codex:** `.agents/skills/clarity` (project) · `~/.agents/skills/clarity` (global)
-- **Cursor:** `.cursor/skills/clarity` (project) · `~/.cursor/skills/clarity` (global)
-- **Gemini CLI:** `.gemini/skills/clarity` (project) · `~/.gemini/skills/clarity` (global)
-- **GitHub Copilot:** `.github/skills/clarity` (project)
-- **Grok Build:** `.grok/skills/clarity` (project) · `~/.grok/skills/clarity` (global)
+If the user opted into project-local boundary hooks in Step 2, enable them now:
+
+```bash
+<installed-skill-dir>/scripts/clarity hooks on
+```
 
 ## Step 4: Verify installation
 
-Run `clarity context` from the repository root using the installed skill path printed in Step 3:
+Run `clarity context` from the repository root using the installed skill path from Step 3:
 
 ```bash
 <installed-skill-dir>/scripts/clarity context
@@ -59,5 +56,6 @@ Summarize where Clarity was installed (and whether hooks were wired), then offer
 
 - **Initialize boundaries (`/clarity init`, or `$clarity init` in Codex):** Discover packages and modules, confirm component ownership and named architectural rules, and initialize `.clarity/`.
 - If hooks were not enabled yet, mention `/clarity hooks on` (and `--git` for optional Git `pre-commit`).
+- Note that future updates run in one command via `npx skills update`.
 
 Remind the user to reload their coding agent if required for newly installed skills or hooks to take effect.

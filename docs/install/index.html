@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Agent Installation — Clarity</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%23f1f5f9'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%237c93ff'/%3E%3C/svg%3E" />
-  <meta name="description" content="Install Clarity in your AI coding agent with a one-line setup prompt, Interactive CLI, Skills CLI, or git submodule." />
+  <meta name="description" content="Install Clarity in your AI coding agent with a one-line setup prompt, the Agent Skills CLI, or a git submodule." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -101,7 +101,7 @@
 
 1. Verify Node.js 18+ is available (`node -v`).
 2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes @ctxswitch/clarity@latest install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+3. Run `npx --yes skills add ctxswitch/clarity -y` (add `-g` for global).
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
 5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
           </div>
@@ -122,21 +122,20 @@
           <div class="install-panel">
             <div class="install-tabs-row">
               <div class="mini-tabs" role="tablist" aria-label="Terminal install option">
-                <button class="mini-tab active" id="tab-term-installer" role="tab" aria-selected="true" aria-controls="term-install-panel" data-term-tab="installer" type="button">Interactive CLI</button>
-                <button class="mini-tab" id="tab-term-npx" role="tab" aria-selected="false" aria-controls="term-install-panel" tabindex="-1" data-term-tab="npx" type="button">Skills CLI</button>
+                <button class="mini-tab active" id="tab-term-npx" role="tab" aria-selected="true" aria-controls="term-install-panel" data-term-tab="npx" type="button">Skills CLI</button>
                 <button class="mini-tab" id="tab-term-submodule" role="tab" aria-selected="false" aria-controls="term-install-panel" tabindex="-1" data-term-tab="submodule" type="button">Git submodule</button>
               </div>
             </div>
 
-            <div id="term-install-panel" role="tabpanel" aria-labelledby="tab-term-installer">
+            <div id="term-install-panel" role="tabpanel" aria-labelledby="tab-term-npx">
               <div class="code-strip">
-                <pre class="code-strip-cmd" id="term-install-cmd"><span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install</pre>
+                <pre class="code-strip-cmd" id="term-install-cmd"><span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity</pre>
                 <button class="strip-copy copy-trigger" type="button" data-copy-target="term-install-cmd" data-strip-prefix="true" data-default-label="Copy">
                   <span class="copy-label">Copy</span>
                 </button>
               </div>
               <p class="install-hint" id="term-install-hint">
-                Detects your coding tools, lets you pick project or global scope, and optionally wires boundary hooks.
+                Detects your coding tools, lets you pick project or global scope (add <code>-g</code> for global), and tracks installed revisions. Update anytime with <code>npx skills update</code>.
               </p>
             </div>
           </div>
@@ -268,6 +267,6 @@
     </div>
   </footer>
 
-  <script src="../app.js?v=20261224d" defer></script>
+  <script src="../app.js?v=20261224e" defer></script>
 </body>
 </html>

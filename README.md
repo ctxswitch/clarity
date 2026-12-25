@@ -10,38 +10,21 @@ Clarity helps teams define and enforce component boundaries, catch correctness b
 
 **Requirements:** Node.js 18+ and a supported coding agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, or Grok Build).
 
-### Quick Interactive Install (Recommended)
+### Install (Recommended)
 
 From your project root:
 
 ```bash
-npx @ctxswitch/clarity install
+npx skills add ctxswitch/clarity        # Project install
+npx skills add ctxswitch/clarity -g     # Global install
 ```
 
-Follow the prompts to choose project or global scope, select your coding agents (auto-detected by default), and optionally enable boundary hooks. Reload your coding agent once finished.
-
-### Non-Interactive Install
-
-```bash
-# Project install for specific providers (with boundary hooks)
-npx @ctxswitch/clarity install -y --providers=antigravity,claude,codex --scope=project --hooks
-
-# Global install across all detected providers
-npx @ctxswitch/clarity install -y --providers=all --scope=global
-```
+Follow the prompts to choose your coding agents (auto-detected by default). Reload your coding agent once finished.
 
 ### Updating
 
 ```bash
-# Refresh all installed project and global copies without touching .clarity/
-npx @ctxswitch/clarity@latest update
-```
-
-### Agent Skills CLI
-
-```bash
-npx skills add ctxswitch/clarity        # Project install
-npx skills add ctxswitch/clarity -g     # Global install
+npx skills update
 ```
 
 ### Team Setup via Git Submodule
@@ -50,7 +33,7 @@ Pin a shared team version inside your repository and link it into each agent's s
 
 ```bash
 git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity
-node vendor/clarity/scripts/clarity link --source=vendor/clarity --providers=antigravity,claude,codex
+node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/skills/clarity --providers=antigravity,claude,codex
 ```
 
 ## Quick Start

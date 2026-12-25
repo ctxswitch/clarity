@@ -554,7 +554,7 @@ async function cmdInstallAction(action, argv) {
     const sourceRoot = flags.source ? path.resolve(projectRoot, flags.source) : undefined;
     const res = updateSkill({ projectRoot, homeDir, sourceRoot, scope, providers });
     if (res.updated.length === 0 && res.skipped.length === 0) {
-      console.log("No existing Clarity installation found. Run `npx @ctxswitch/clarity install` to install.");
+      console.log("No existing Clarity installation found. Run `npx skills add ctxswitch/clarity` to install.");
       return 0;
     }
     if (res.updated.length > 0) {

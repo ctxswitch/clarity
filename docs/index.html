@@ -95,7 +95,6 @@
               <div class="install-box-top">
                 <div class="seg-tabs" role="tablist" aria-label="Installation method">
                   <button class="seg-btn active" id="tab-install-prompt" role="tab" aria-selected="true" aria-controls="hero-install-panel" data-install-tab="prompt" type="button">Agent prompt</button>
-                  <button class="seg-btn" id="tab-install-installer" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="installer" type="button">CLI</button>
                   <button class="seg-btn" id="tab-install-npx" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="npx" type="button">Skills CLI</button>
                   <button class="seg-btn" id="tab-install-submodule" role="tab" aria-selected="false" aria-controls="hero-install-panel" tabindex="-1" data-install-tab="submodule" type="button">Submodule</button>
                 </div>
@@ -134,7 +133,7 @@
 
 1. Verify Node.js 18+ is available (`node -v`).
 2. Confirm project-local or global scope (and optional boundary hooks).
-3. Run `npx --yes @ctxswitch/clarity@latest install -y --providers=&lt;agent&gt; --scope=&lt;scope&gt;`.
+3. Run `npx --yes skills add ctxswitch/clarity -y` (add `-g` for global).
 4. Verify `&lt;installed-skill-dir&gt;/scripts/clarity context` exits cleanly.
 5. Offer to initialize boundaries (`/clarity init` or `$clarity init` in Codex).</pre>
               </div>
@@ -329,6 +328,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261224d" defer></script>
+  <script src="./app.js?v=20261224e" defer></script>
 </body>
 </html>

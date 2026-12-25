@@ -504,24 +504,16 @@
         stripPrefix: false,
         showPreview: true,
       },
-      installer: {
-        html: `<span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install`,
-        hint: "Run in your terminal to detect coding tools, pick project or global scope, and wire optional hooks:",
-        trust: "Requires Node.js 18+ · Update anytime with npx @ctxswitch/clarity@latest update",
-        copyLabel: "Copy",
-        stripPrefix: true,
-        showPreview: false,
-      },
       npx: {
         html: `<span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity`,
         hint: "Install Clarity via the Agent Skills CLI (pass -g for global install):",
-        trust: "Requires Node.js 18+",
+        trust: "Requires Node.js 18+ · Update anytime with npx skills update",
         copyLabel: "Copy",
         stripPrefix: true,
         showPreview: false,
       },
       submodule: {
-        html: `<span class="code-strip-prefix">$</span>git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity && node vendor/clarity/scripts/clarity link --source=vendor/clarity`,
+        html: `<span class="code-strip-prefix">$</span>git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity && node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/skills/clarity`,
         hint: "Pin a shared Clarity revision in your repo and link it into detected coding tools:",
         trust: "Requires Node.js 18+ · Recommended for team version pinning",
         copyLabel: "Copy",
@@ -556,16 +548,12 @@
     const termHint = document.getElementById("term-install-hint");
     const termCopyBtn = document.querySelector('[data-copy-target="term-install-cmd"]');
     const TERM_OPTIONS = {
-      installer: {
-        html: `<span class="code-strip-prefix">$</span>npx @ctxswitch/clarity install`,
-        hint: "Detects your coding tools, lets you pick project or global scope, and optionally wires boundary hooks. Update anytime with npx @ctxswitch/clarity@latest update.",
-      },
       npx: {
         html: `<span class="code-strip-prefix">$</span>npx skills add ctxswitch/clarity`,
-        hint: "Installs Clarity using the Agent Skills CLI (pass -g for global install).",
+        hint: "Detects your coding tools, lets you pick project or global scope (add -g for global), and tracks installed revisions. Update anytime with npx skills update.",
       },
       submodule: {
-        html: `<span class="code-strip-prefix">$</span>git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity && node vendor/clarity/scripts/clarity link --source=vendor/clarity`,
+        html: `<span class="code-strip-prefix">$</span>git submodule add https://github.com/ctxswitch/clarity.git vendor/clarity && node vendor/clarity/skills/clarity/scripts/clarity link --source=vendor/clarity/skills/clarity`,
         hint: "Pins a shared team version in your repo and links it into detected coding tools.",
       },
     };

@@ -3,28 +3,28 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyzeFile } from "../clarity_cli/analysis/analyzers.mjs";
-import { runCheck } from "../clarity_cli/analysis/checker.mjs";
-import { findCycles } from "../clarity_cli/analysis/fragmentation.mjs";
-import { globMatch, loadBoundaries } from "../clarity_cli/core/config.mjs";
-import { runDiscover } from "../clarity_cli/analysis/discover.mjs";
-import { runDoctor } from "../clarity_cli/analysis/doctor.mjs";
+import { analyzeFile } from "../../skills/clarity/scripts/clarity_cli/analysis/analyzers.mjs";
+import { runCheck } from "../../skills/clarity/scripts/clarity_cli/analysis/checker.mjs";
+import { findCycles } from "../../skills/clarity/scripts/clarity_cli/analysis/fragmentation.mjs";
+import { globMatch, loadBoundaries } from "../../skills/clarity/scripts/clarity_cli/core/config.mjs";
+import { runDiscover } from "../../skills/clarity/scripts/clarity_cli/analysis/discover.mjs";
+import { runDoctor } from "../../skills/clarity/scripts/clarity_cli/analysis/doctor.mjs";
 import {
   addFindings,
   appendWaiver,
   initLedger,
   listFindings,
   updateFinding,
-} from "../clarity_cli/core/ledger.mjs";
-import { computeScore } from "../clarity_cli/core/scoring.mjs";
-import { buildVisualizationModel } from "../clarity_cli/viz/viz_model.mjs";
-import { runVisualize, VIEWER_HTML_PATH } from "../clarity_cli/viz/viz.mjs";
-import { createVisualizeServer } from "../clarity_cli/viz/viz_server.mjs";
-import { evaluateHook } from "../clarity_cli/hooks/hook_run.mjs";
-import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../clarity_cli/hooks/hooks.mjs";
-import { installSkill, linkSkill, readSkillVersion, uninstallSkill, updateSkill } from "../clarity_cli/hooks/install.mjs";
-import "../../viewer/layout.js";
-import "../../viewer/graph_model.js";
+} from "../../skills/clarity/scripts/clarity_cli/core/ledger.mjs";
+import { computeScore } from "../../skills/clarity/scripts/clarity_cli/core/scoring.mjs";
+import { buildVisualizationModel } from "../../skills/clarity/scripts/clarity_cli/viz/viz_model.mjs";
+import { runVisualize, VIEWER_HTML_PATH } from "../../skills/clarity/scripts/clarity_cli/viz/viz.mjs";
+import { createVisualizeServer } from "../../skills/clarity/scripts/clarity_cli/viz/viz_server.mjs";
+import { evaluateHook } from "../../skills/clarity/scripts/clarity_cli/hooks/hook_run.mjs";
+import { ALL_HARNESSES, disableHooks, enableHooks, getHooksStatus, resetHooks } from "../../skills/clarity/scripts/clarity_cli/hooks/hooks.mjs";
+import { installSkill, linkSkill, readSkillVersion, uninstallSkill, updateSkill } from "../../skills/clarity/scripts/clarity_cli/hooks/install.mjs";
+import "../../skills/clarity/viewer/layout.js";
+import "../../skills/clarity/viewer/graph_model.js";
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clarity-test-"));
@@ -896,7 +896,7 @@ test("updateSkill refreshes project and global installs, cleans stale files, pre
     installSkill({ projectRoot, homeDir, scope: "global", providers: ["gemini"] });
 
     const res = updateSkill({ projectRoot, homeDir });
-    const expectedVersion = readSkillVersion(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../.."));
+    const expectedVersion = readSkillVersion(path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../skills/clarity"));
     assert.equal(res.version, expectedVersion);
 
     // Project canonical dir updated, stale file removed, dev-only files excluded
