@@ -46,7 +46,6 @@ Once Clarity is installed and your coding agent is reloaded, map your component 
 /clarity audit                  # Scan code health: correctness bugs, duplication, simplicity & maintainability
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
-/clarity blueprint <feature>    # Agree on ownership and boundaries before writing code
 /clarity review                 # Catch both structural and code-health regressions in your current diff
 ```
 
@@ -90,7 +89,6 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 | | `sync` | Update component boundaries for new, renamed, or reorganized modules while preserving rules and waivers |
 | | `doctor` | Diagnose and repair dead paths, broken rules, unused waivers, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Design** | `blueprint [feature]` | Produce a no-code Architecture Blueprint defining ownership, abstractions, and dependencies before coding |
 | **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health regressions between changes |
 | | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity, and human maintainability |
 | | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency cycles, layer alignment, and module splits |

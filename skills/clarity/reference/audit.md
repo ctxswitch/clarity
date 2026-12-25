@@ -55,7 +55,7 @@ Validate the sub-agent's findings against `.clarity/boundaries.json` waivers and
    - `simplicity` → `/clarity simplify`
    - `maintainability` → `/clarity polish`
    - Deliberate trade-offs → `/clarity waive`
-   - Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity audit <scope>` as the single final re-verification step if any changes were recommended.
+   - Never recommend `/clarity audit`, `/clarity dissect`, or `/clarity review` as a remediation step. Skip commands that address zero issues. End with `/clarity audit <scope>` as the single final re-verification step if any changes were recommended.
 6. **What's Healthy**: 2–3 bullets.
 7. **Ledger line**: `Open ledger: X P0, Y P1, Z P2, W P3`.
 

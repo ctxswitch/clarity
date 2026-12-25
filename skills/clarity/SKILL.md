@@ -1,15 +1,14 @@
 ---
 name: clarity
-version: 0.1.4
+version: 0.1.5
 description: >-
   Stateful architecture and code-health skill for new changes and existing
   codebases. Use when the user asks for a clarity review, codebase audit,
   structural dissection, ownership/boundary check, interactive codebase
   visualization, splitting mixed modules, defragging/consolidating
   over-split files, code simplification pass, duplicate helper extraction,
-  human readability polish, pre-code architecture blueprint, syncing updated
-  boundaries, boundary health doctor, or to initialize and enforce component
-  boundary rules.
+  human readability polish, syncing updated boundaries, boundary health
+  doctor, or to initialize and enforce component boundary rules.
 ---
 
 `clarity` enforces clean component ownership, catches correctness bugs, eliminates over-engineering and unnecessary duplication, optimizes for simple and maintainable implementations without breaking behavior, and tracks findings across sessions.
@@ -33,7 +32,6 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 | | `sync` | Update `.clarity/boundaries.json` for new, renamed, or reorganized modules while preserving rules & waivers | [reference/sync.md](reference/sync.md) |
 | | `doctor` | Diagnose & repair dead globs, broken rules, unused waivers, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
 | | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
-| **Design** | `blueprint [feature]` | No-code Architecture Blueprint before coding (ownership, placement, justified abstractions) | [reference/blueprint.md](reference/blueprint.md) |
 | **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health defects between changes | [reference/review.md](reference/review.md) |
 | | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity & human maintainability | [reference/audit.md](reference/audit.md) |
 | | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency graph, cycles, splits & fragmentation | [reference/dissect.md](reference/dissect.md) |

@@ -195,9 +195,9 @@
   }
 
   /* ==========================================================================
-     5. Interactive 15-Command Workbench
+     5. Interactive 14-Command Workbench
      ========================================================================== */
-  const PHASE_ORDER = ["Setup", "Design", "Evaluate", "Act"];
+  const PHASE_ORDER = ["Setup", "Evaluate", "Act"];
 
   const COMMANDS = [
     {
@@ -235,15 +235,6 @@
       when: "Enable when you want immediate boundary feedback during active edits.",
       preview: `> /clarity hooks on\n\nWired local boundary checks for detected harness.\nOptional Git pre-commit can also be enabled on request.\n\nQuiet on clean edits; warns immediately on forbidden imports.`,
       note: "Supports all 7 coding agents plus optional Git pre-commit.",
-    },
-    {
-      name: "blueprint",
-      cat: "Design",
-      syntax: "/clarity blueprint [feature]",
-      desc: "Writes a short Architecture Blueprint agreeing on where new logic belongs, which abstractions are actually needed, and which boundaries stay untouched before editing code.",
-      when: "Use before multi-file features or touching a sensitive core subsystem.",
-      preview: `> /clarity blueprint "add Go symbol extraction"\n\nOwner:       analysis (scripts/clarity_cli/analysis/analyzers.mjs)\nBoundaries:  must not import viewer/ or cli.mjs\nReuse:       existing path candidate resolver in analysis/files.mjs\nStatus:      waiting for confirmation before editing files`,
-      note: "Stops architectural mistakes before a single file is modified.",
     },
     {
       name: "review",
