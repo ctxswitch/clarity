@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Walkthrough: Clarity on Clarity — Real Code Evolution</title>
+  <title>Walkthrough: Running Clarity on Its Own Codebase</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M4 5.5C4 4.67 4.67 4 5.5 4H18.5L13.5 9H9V15H13.5L18.5 20H5.5C4.67 20 4 19.33 4 18.5V5.5Z' fill='%23f1f5f9'/%3E%3Cpath d='M19.8 6.4L14.2 12L19.8 17.6V6.4Z' fill='%237c93ff'/%3E%3C/svg%3E" />
-  <meta name="description" content="A real end-to-end walkthrough of Clarity auditing, dissecting, and refactoring its own repository from 10/20 to 20/20 with before-and-after architecture visualizations." />
+  <meta name="description" content="A real walkthrough of running Clarity on its own repository—uncovering a boundary leak, three bugs, duplicated helpers, and an overgrown browser module, then cleaning them up step by step." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -68,9 +68,9 @@
          =================================================================== -->
     <section class="page-hero ex-hero">
       <div class="container">
-        <h1 class="hero-title">Clarity on Clarity: from 10/20 to 20/20.</h1>
+        <h1 class="hero-title">Running Clarity on its own codebase.</h1>
         <p class="hero-lede">
-          How Clarity maps component boundaries, catches structural and correctness defects in an isolated review, and guides targeted refactors with before-and-after architecture visualizations, demonstrated on <code>ctxswitch/clarity</code>.
+          We ran Clarity on its own repository to see what it would catch. Starting from a working codebase with passing tests, Clarity uncovered a boundary violation, three correctness bugs, four duplicated helpers, and a 1,655-line browser monolith—then guided the cleanup step by step.
         </p>
 
         <div class="ex-delta-table-wrap">
@@ -84,34 +84,34 @@
             </thead>
             <tbody>
               <tr>
-                <td>Dissect verdict &amp; score</td>
-                <td><span class="ex-pill ex-pill-danger">boundary-broken · 10/20</span></td>
-                <td><span class="ex-pill ex-pill-ok">clean · 20/20</span></td>
+                <td>Review verdict</td>
+                <td><span class="ex-pill ex-pill-danger">boundary-broken</span></td>
+                <td><span class="ex-pill ex-pill-ok">clean</span></td>
               </tr>
               <tr>
-                <td>Tracked findings</td>
-                <td><code>1 P0 · 5 P1 · 3 P2</code> (<code>C1</code>–<code>C9</code>)</td>
-                <td><code>0 open</code> (all 9 verified &amp; closed)</td>
+                <td>Open findings</td>
+                <td><code>9</code> (<code>1 P0 · 5 P1 · 3 P2</code>, <code>C1</code>–<code>C9</code>)</td>
+                <td><code>0</code> (all 9 fixed and verified)</td>
               </tr>
               <tr>
-                <td>Fragmentation signals</td>
-                <td><code>1</code> (<code>scripts/clarity_cli</code>, 18 flat files)</td>
-                <td><code>0</code> (4 layered subdirectories)</td>
+                <td>CLI directory layout</td>
+                <td><code>18</code> files flat in <code>scripts/clarity_cli/</code></td>
+                <td><code>4</code> layer folders, <code>0</code> coupling warnings</td>
               </tr>
               <tr>
-                <td><code>viewer/app.js</code> scope</td>
-                <td><code>1,655 LOC · 57 symbols</code> (1 closure)</td>
-                <td><code>884 LOC · 36 symbols</code> + 2 extracted seams</td>
+                <td><code>viewer/app.js</code></td>
+                <td><code>1,655 lines · 57 functions</code> in one file</td>
+                <td><code>884 lines · 36 functions</code> (+2 focused modules)</td>
               </tr>
               <tr>
-                <td>Call-graph edges resolved</td>
-                <td><code>309</code> (<code>runCheck</code> isolated at <code>0</code> edges)</td>
-                <td><code>375</code> (full 2-hop trace restored)</td>
+                <td>Resolved call-graph edges</td>
+                <td><code>309</code> (<code>runCheck</code> stuck at <code>0</code> edges)</td>
+                <td><code>375</code> (full caller and callee traces restored)</td>
               </tr>
               <tr>
-                <td>Verification test suite</td>
+                <td>Automated tests</td>
                 <td><code>10/10</code> passing</td>
-                <td><code>12/12</code> passing (+2 regression suites)</td>
+                <td><code>12/12</code> passing (+2 regression tests)</td>
               </tr>
             </tbody>
           </table>
@@ -121,8 +121,8 @@
           <a href="#stage-init">1. Map boundaries</a>
           <a href="#stage-evaluate">2. Audit &amp; dissect</a>
           <a href="#stage-bugs">3. Fix bugs &amp; duplication</a>
-          <a href="#stage-decouple">4. Decouple monolith</a>
-          <a href="#stage-verify">5. Align layers &amp; verify</a>
+          <a href="#stage-decouple">4. Split the viewer</a>
+          <a href="#stage-verify">5. Align folders &amp; verify</a>
         </nav>
       </div>
     </section>
@@ -134,9 +134,9 @@
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">1. Establish component boundaries &amp; map the repo</h2>
+            <h2 class="section-title">1. Map the repository and establish boundaries</h2>
             <p class="section-sub">
-              Running <code>/clarity init</code> discovered 2 packages and 23 non-test source files, established 7 layered components (<code>cli-entry → cli-hooks / cli-viz → cli-analysis → cli-core</code>, plus isolated <code>viewer</code> and <code>docs</code>), and recorded 3 named architectural rules in git. Opening <code>/clarity visualize</code> immediately highlighted the first structural clue: <code>cli-analysis</code> carried an amber fragmentation warning because all 18 CLI files lived flat in one directory.
+              Running <code>/clarity init</code> scanned the repository, found 23 source files across 2 packages, and grouped them into 7 components with explicit ownership: five CLI layers (<code>cli-entry</code> → <code>cli-hooks</code> / <code>cli-viz</code> → <code>cli-analysis</code> → <code>cli-core</code>), the browser <code>viewer</code>, and the <code>docs</code> site. Opening <code>/clarity visualize</code> surfaced the first structural warning right away—putting all 18 CLI files in one flat folder triggered a sibling-coupling warning on <code>cli-analysis</code>.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -170,11 +170,11 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           </div>
 
           <div class="ex-note-card">
-            <h3>What the baseline map proved</h3>
+            <h3>What the baseline showed</h3>
             <ul class="ex-list">
-              <li><strong>Static imports already flowed downward:</strong> zero component cycles and zero forbidden cross-layer imports.</li>
-              <li><strong>Zero static coupling between <code>viewer</code> and <code>docs</code>:</strong> the browser viewer communicates over HTTP/JSON and offline snapshots rather than importing Node CLI modules.</li>
-              <li><strong>Flat folder masked real layers:</strong> keeping 18 files across 5 layers in <code>scripts/clarity_cli/</code> forced per-file config entries and triggered a dense-sibling fragmentation warning.</li>
+              <li><strong>Clean import direction:</strong> Every import already flowed downward with zero circular dependencies and zero forbidden cross-layer imports.</li>
+              <li><strong>Clean separation from the docs site:</strong> The browser viewer communicates over HTTP/JSON and offline snapshots instead of importing Node CLI code or sharing code with the landing site.</li>
+              <li><strong>Flat folders hid the architecture:</strong> Keeping 18 files from five layers in <code>scripts/clarity_cli/</code> forced us to list files individually in config and caused a sibling-coupling warning.</li>
             </ul>
           </div>
         </div>
@@ -183,7 +183,7 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 1: Repository Architecture</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis flagged with 1 frag and Diagnostics 1 in the topbar.</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis shows a fragmentation warning (1 frag) because all 18 CLI files share one flat folder.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="Level 1 comparison view">
@@ -195,9 +195,9 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
             </div>
           </div>
           <div class="ex-compare-stage" data-mode="before"
-               data-caption-before="Before: cli-analysis flagged with 1 frag and Diagnostics 1 in the topbar."
-               data-caption-after="After: Diagnostics 0, zero fragmentation signals, and viewer cleanly split into 5 modules."
-               data-caption-split="Side by side: flat-directory fragmentation warning cleared and viewer split from 3 files to 5.">
+               data-caption-before="Before: cli-analysis shows a fragmentation warning (1 frag) because all 18 CLI files share one flat folder."
+               data-caption-after="After: all warnings are gone, CLI files live in layer folders, and the viewer is split into 5 focused modules."
+               data-caption-split="Side by side: the flat-folder warning disappears and the viewer grows from 3 files to 5 balanced modules.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before</span>
               <img src="../assets/example/before-level1.png" alt="Level 1 architecture graph before refactoring showing cli-analysis fragmentation warning" loading="lazy" width="1440" height="900" />
@@ -218,9 +218,9 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">2. Run an isolated dissect &amp; code-health audit</h2>
+            <h2 class="section-title">2. Audit code health and dissect structure</h2>
             <p class="section-sub">
-              Clarity never lets the context that wrote the code grade its own homework. <code>/clarity dissect</code> spun up a fresh read-only sub-agent alongside a code-health <code>/clarity audit</code> pass. Even though static imports were clean, the fresh-eyes teardown caught a <strong>P0 runtime split writer</strong>, three concrete correctness bugs, four drifting copy-pasted primitives, and a 1,655-LOC viewer monolith. That scored <strong>10/20 (<code>boundary-broken</code>)</strong> and persisted all 9 findings to the project ledger.
+              Clarity always runs reviews in a separate read-only session so the agent that wrote the code never grades its own work. Running <code>/clarity audit</code> and <code>/clarity dissect</code> checked both code health and component boundaries. Even though static imports were clean, the review uncovered nine real issues: a P0 ownership leak, three correctness bugs, four duplicated helpers, and a 1,655-line monolith in the viewer. Clarity marked the repository <code>boundary-broken</code> and saved all nine findings to the project ledger.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -233,28 +233,28 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           <div class="ex-terminal" aria-label="Agent session output for clarity dissect">
             <div class="ex-terminal-bar">
               <span class="ex-terminal-title">Agent session · /clarity dissect (fresh sub-agent)</span>
-              <span class="ex-pill ex-pill-danger">Verdict: boundary-broken · 10/20</span>
+              <span class="ex-pill ex-pill-danger">boundary-broken · 9 findings</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity audit
 &gt; /clarity dissect
 
-Verdict: boundary-broken | Score: 10/20 | Tracked: 1 P0, 5 P1, 3 P2
+Verdict: boundary-broken | Tracked: 1 P0, 5 P1, 3 P2
 
-Pillar Breakdown:
-  ownership        1/4  (1 P0, 1 P1, 1 P2)  &lt;- split writer on boundaries config
-  over-engineering 3/4  (0 P0, 0 P1, 1 P2)  &lt;- checker.mjs re-export barrel
-  duplication      2/4  (0 P0, 1 P1, 0 P2)  &lt;- 4 drifting analysis primitives
-  simplicity       2/4  (0 P0, 2 P1, 1 P2)  &lt;- checker, doctor, &amp; symbols bugs
-  maintainability  2/4  (0 P0, 1 P1, 0 P2)  &lt;- 1,655-LOC viewer/app.js closure</pre>
+Findings by pillar:
+  ownership        1 P0, 1 P1, 1 P2  &lt;- config written outside config.mjs
+  over-engineering 1 P2              &lt;- pass-through re-export in checker.mjs
+  duplication      1 P1              &lt;- 4 drifting helper copies
+  simplicity       2 P1, 1 P2        &lt;- checker, doctor, &amp; symbol parser bugs
+  maintainability  1 P1              &lt;- 1,655-line viewer/app.js monolith</pre>
           </div>
 
           <div class="ex-note-card">
-            <h3>Why the P0 split writer mattered (<code>C1</code>)</h3>
+            <h3>Why the P0 ownership leak mattered (<code>C1</code>)</h3>
             <p>
-              <code>cli-core</code> (<code>config.mjs</code>) declared ownership of boundary config persistence, but exported no write function. As a result, <code>cli-hooks</code> (<code>hooks.mjs</code>) reached straight into <code>.clarity/boundaries.json</code> on disk with its own copy-pasted atomic writer, while <code>ledger.mjs</code> maintained a third copy for waivers.
+              <code>config.mjs</code> was supposed to be the single owner of <code>.clarity/boundaries.json</code>, but it only exposed a reader—not a writer. Because of that gap, <code>hooks.mjs</code> and <code>ledger.mjs</code> each wrote directly to the config file on disk using their own copy-pasted atomic save helpers.
             </p>
             <p>
-              Moving <code>writeJsonAtomic</code> and <code>updateBoundariesConfig</code> into <code>config.mjs</code> gave boundaries one authoritative writer and deleted both duplicated copies.
+              Adding <code>writeJsonAtomic</code> and <code>updateBoundariesConfig</code> to <code>config.mjs</code> restored one authoritative writer and let us delete both duplicate helpers.
             </p>
           </div>
         </div>
@@ -266,8 +266,8 @@ Pillar Breakdown:
                 <th scope="col">ID</th>
                 <th scope="col">Sev</th>
                 <th scope="col">Pillar</th>
-                <th scope="col">Confirmed defect</th>
-                <th scope="col">Remediation command</th>
+                <th scope="col">Confirmed issue</th>
+                <th scope="col">Command used</th>
               </tr>
             </thead>
             <tbody>
@@ -275,63 +275,63 @@ Pillar Breakdown:
                 <td><code>C1</code></td>
                 <td><span class="ex-pill ex-pill-danger">P0</span></td>
                 <td><code>ownership</code></td>
-                <td>Split writer mutating <code>.clarity/boundaries.json</code> directly from <code>hooks.mjs</code> &amp; <code>ledger.mjs</code> outside <code>config.mjs</code></td>
+                <td><code>hooks.mjs</code> and <code>ledger.mjs</code> wrote directly to <code>.clarity/boundaries.json</code> instead of going through <code>config.mjs</code>.</td>
                 <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C2</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>ownership</code></td>
-                <td>CLI prompts, stdin/stdout, and <code>SIGINT</code>/<code>SIGTERM</code> wiring leaked into <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code></td>
+                <td>Interactive prompts, stdin/stdout handling, and shutdown signals lived inside library modules (<code>install.mjs</code>, <code>hook_run.mjs</code>, <code>viz_server.mjs</code>) instead of <code>cli.mjs</code>.</td>
                 <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C3</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>maintainability</code></td>
-                <td><code>viewer/app.js</code> (1,655 LOC, 57 symbols) fused 6 unrelated subsystems in one closure; stale <code>ledger.jsonl</code> ref in help dialog</td>
+                <td><code>viewer/app.js</code> grew to 1,655 lines mixing six unrelated jobs in one file, making graph logic impossible to unit-test. The help dialog also cited a stale <code>ledger.jsonl</code> filename.</td>
                 <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C4</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>duplication</code></td>
-                <td>4 drifting copies: path resolution (missing <code>.mjs</code>/<code>.cjs</code>), cycle detection, Rust test-mask/generic helpers, and 3 <code>SKIP_DIRS</code> sets</td>
+                <td>Four core helpers were copy-pasted and drifting apart: path resolution (missing <code>.mjs</code>/<code>.cjs</code>), cycle detection, Rust syntax helpers, and three separate ignored-folder lists.</td>
                 <td><code>/clarity extract</code></td>
               </tr>
               <tr>
                 <td><code>C5</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>simplicity</code></td>
-                <td><code>importMatchesForbidden</code> substring false-positive fallthrough in <code>checker.mjs</code>; <code>doctor.mjs</code> dropped <code>tsconfig</code> path aliases</td>
+                <td>Forbidden-import checks could false-positive when a package name contained a component name as a substring, and <code>doctor.mjs</code> ignored <code>tsconfig.json</code> path aliases.</td>
                 <td><code>/clarity fix</code></td>
               </tr>
               <tr>
                 <td><code>C6</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>simplicity</code></td>
-                <td><code>symbols.mjs</code> stopped parsing JS/TS bodies on <code>opts = {}</code> default/destructured params, dropping 85+ call edges</td>
+                <td>The symbol parser ended JS/TS function bodies early whenever a parameter list contained <code>{}</code> (such as <code>opts = {}</code>), dropping more than 85 call-graph edges.</td>
                 <td><code>/clarity fix</code></td>
               </tr>
               <tr>
                 <td><code>C7</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td><code>over-engineering</code></td>
-                <td>Pass-through re-export barrel in <code>checker.mjs</code> created a spurious <code>discover -&gt; checker -&gt; files</code> hop</td>
+                <td><code>checker.mjs</code> re-exported file helpers without adding behavior, forcing <code>discover.mjs</code> and <code>doctor.mjs</code> to import through <code>checker.mjs</code> unnecessarily.</td>
                 <td><code>/clarity simplify</code></td>
               </tr>
               <tr>
                 <td><code>C8</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td><code>ownership</code></td>
-                <td>All 5 CLI layers lived flat in <code>scripts/clarity_cli/</code>, causing per-file config churn and a dense-sibling fragmentation alert</td>
+                <td>All 18 CLI files across five layers lived flat in <code>scripts/clarity_cli/</code>, forcing per-file config entries and triggering a sibling-coupling warning.</td>
                 <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C9</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td><code>simplicity</code></td>
-                <td>Synchronous <code>main()</code> in <code>cli.mjs</code> let rejected async promises bypass top-level error handling</td>
+                <td><code>main()</code> in <code>cli.mjs</code> was synchronous, so rejected promises from async commands bypassed top-level error handling and crashed with raw stack traces.</td>
                 <td><code>/clarity fix</code></td>
               </tr>
             </tbody>
@@ -347,9 +347,9 @@ Pillar Breakdown:
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">3. Fix real correctness bugs &amp; delete 150 lines of duplication</h2>
+            <h2 class="section-title">3. Fix correctness bugs and consolidate duplicated helpers</h2>
             <p class="section-sub">
-              The architecture viewer itself helped catch <code>C6</code>: drilling into <code>checker.mjs::runCheck()</code> showed a completely isolated box with zero callers or callees. Reading <code>symbols.mjs</code> revealed why: <code>findBraceEnd()</code> counted braces starting at column 0 without skipping parameter parentheses, so any function signature containing <code>opts = {}</code> or destructured object defaults closed on its own header line.
+              Next, we fixed the three correctness bugs (<code>C5</code>, <code>C6</code>, <code>C9</code>), merged the four duplicated helpers into single owners (<code>C4</code>), and removed the pass-through re-export in <code>checker.mjs</code> (<code>C7</code>). The architecture viewer helped surface <code>C6</code> directly: opening <code>runCheck()</code> showed an isolated box with zero callers or callees because the parser saw <code>opts = {}</code> in the function signature and ended the body on line 1.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -363,7 +363,7 @@ Pillar Breakdown:
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 4 Call Path: <code>checker.mjs::runCheck()</code> (<code>C6</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: runCheck() rendered isolated with 0 callers and 0 callees because opts = {} closed findBraceEnd() on line 1.</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: runCheck() appears isolated with zero edges because opts = {} in its signature ended body parsing on line 1.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="runCheck call path comparison">
@@ -375,9 +375,9 @@ Pillar Breakdown:
             </div>
           </div>
           <div class="ex-compare-stage" data-mode="before"
-               data-caption-before="Before: runCheck() rendered isolated with 0 callers and 0 callees because opts = {} closed findBraceEnd() on line 1."
-               data-caption-after="After: full 2-hop upstream callers (main, cmdHook, evaluateHook, cmdCheck) and 26 downstream callees restored."
-               data-caption-split="Side by side: fixing parameter-brace skipping restored 85+ dropped call edges across the repo.">
+               data-caption-before="Before: runCheck() appears isolated with zero edges because opts = {} in its signature ended body parsing on line 1."
+               data-caption-after="After: skipping braces inside parameter lists restores the full 2-hop graph—upstream callers on top and 26 downstream callees below."
+               data-caption-split="Side by side: one parser fix restored more than 85 missing call edges across the repository.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-danger">Before · 0 edges</span>
               <img src="../assets/example/before-runcheck.png" alt="runCheck call path before fix showing isolated node with zero edges" loading="lazy" width="1440" height="900" />
@@ -393,7 +393,7 @@ Pillar Breakdown:
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 2: <code>cli-analysis</code> Layer (<code>C4</code>, <code>C5</code>, <code>C7</code>, <code>C8</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: flat directory flagged for fragmentation, with discover.mjs and doctor.mjs hopping through checker.mjs.</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: cli-analysis is flagged for flat-folder coupling, and discover.mjs and doctor.mjs route file imports through checker.mjs.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="cli-analysis comparison">
@@ -405,9 +405,9 @@ Pillar Breakdown:
             </div>
           </div>
           <div class="ex-compare-stage" data-mode="before"
-               data-caption-before="Before: flat directory flagged for fragmentation, with discover.mjs and doctor.mjs hopping through checker.mjs."
-               data-caption-after="After: clean scripts/clarity_cli/analysis/ layer with zero fragmentation, direct files.mjs imports, and single-owner helpers."
-               data-caption-split="Side by side: pass-through barrel removed, ~150 duplicated lines deleted, and analysis layer isolated cleanly.">
+               data-caption-before="Before: cli-analysis is flagged for flat-folder coupling, and discover.mjs and doctor.mjs route file imports through checker.mjs."
+               data-caption-after="After: the analysis layer sits cleanly in scripts/clarity_cli/analysis/, imports files.mjs directly, and deletes ~150 duplicated lines."
+               data-caption-split="Side by side: the unnecessary re-export hop is gone, duplicate helpers are merged, and the coupling warning is cleared.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · fragmented + barrel hop</span>
               <img src="../assets/example/before-cli-analysis.png" alt="cli-analysis before refactoring with fragmentation overlay and checker barrel hop" loading="lazy" width="1440" height="900" />
@@ -428,9 +428,9 @@ Pillar Breakdown:
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">4. Decouple a 1,655-LOC mixed-concern monolith</h2>
+            <h2 class="section-title">4. Split the 1,655-line viewer into focused modules</h2>
             <p class="section-sub">
-              As the interactive viewer accumulated features, <code>viewer/app.js</code> grew into a single 1,655-line IIFE mixing 57 functions across 6 responsibilities, and its pure 4-level graph builders could not be tested outside a browser. <code>/clarity decouple viewer/app.js</code> extracted two clean seams while preserving zero-dependency offline <code>file://</code> parity: pure Node-testable <code>viewer/graph_model.js</code> (408 LOC) and SVG-only <code>viewer/renderer.js</code> (371 LOC), slimming <code>viewer/app.js</code> down to an 884-LOC UI controller.
+              Over several iterations, <code>viewer/app.js</code> had absorbed six different jobs into one 1,655-line file: indexing the model, building views, rendering SVG elements, dragging nodes, handling shortcuts, and managing URL state. Because everything lived inside one browser closure, none of the graph logic could be unit-tested. Running <code>/clarity decouple viewer/app.js</code> extracted two dedicated modules—<code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node) and <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights)—reducing <code>viewer/app.js</code> to an 884-line UI controller without adding a bundler or external dependencies.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -442,7 +442,7 @@ Pillar Breakdown:
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 2: <code>viewer</code> Component Modules (<code>C3</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: 3 files with 1,655-LOC app.js dominating the component.</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: the viewer has only 3 files, with 1,655-line app.js carrying almost all of the logic.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="viewer component comparison">
@@ -454,15 +454,15 @@ Pillar Breakdown:
             </div>
           </div>
           <div class="ex-compare-stage" data-mode="before"
-               data-caption-before="Before: 3 files with 1,655-LOC app.js dominating the component."
-               data-caption-after="After: 5 balanced modules (app.js 884 LOC, graph_model.js 408 LOC, renderer.js 371 LOC, inspector.js 588 LOC, layout.js 487 LOC)."
-               data-caption-split="Side by side: viewer/app.js split cleanly along pure-model and SVG-renderer seams without adding any bundler or dependency.">
+               data-caption-before="Before: the viewer has only 3 files, with 1,655-line app.js carrying almost all of the logic."
+               data-caption-after="After: the viewer is split into 5 balanced modules—app.js (884 lines), inspector.js (588), layout.js (487), graph_model.js (408), and renderer.js (371)."
+               data-caption-split="Side by side: graph projection and SVG rendering move into dedicated modules while keeping the viewer free of external dependencies.">
             <div class="ex-shot ex-shot-before">
-              <span class="ex-shot-badge ex-pill-warn">Before · 3 files (app.js 1,655 LOC)</span>
+              <span class="ex-shot-badge ex-pill-warn">Before · 3 files (app.js 1,655 lines)</span>
               <img src="../assets/example/before-viewer.png" alt="viewer component before decoupling showing 1655 LOC app.js" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
-              <span class="ex-shot-badge ex-pill-ok">After · 5 cohesive modules</span>
+              <span class="ex-shot-badge ex-pill-ok">After · 5 focused modules</span>
               <img src="../assets/example/after-viewer.png" alt="viewer component after decoupling into five focused modules" loading="lazy" width="1440" height="900" />
             </div>
           </div>
@@ -472,7 +472,7 @@ Pillar Breakdown:
           <div class="ex-compare-bar">
             <div class="ex-compare-meta">
               <span class="ex-compare-title">Level 3: <code>viewer/app.js</code> Internal Symbol Graph (<code>C3</code>)</span>
-              <span class="ex-compare-caption" data-compare-caption>Before: 57 functions sprawling across 3 wrapped same-depth bands (18, 14, and 15 functions per rank).</span>
+              <span class="ex-compare-caption" data-compare-caption>Before: 57 tightly coupled functions inside app.js crowd into three wide rows.</span>
             </div>
             <div class="ex-compare-controls">
               <div class="seg-tabs" role="tablist" aria-label="viewer app.js symbol graph comparison">
@@ -484,15 +484,15 @@ Pillar Breakdown:
             </div>
           </div>
           <div class="ex-compare-stage" data-mode="before"
-               data-caption-before="Before: 57 functions sprawling across 3 wrapped same-depth bands (18, 14, and 15 functions per rank)."
-               data-caption-after="After: compact 36-function controller delegating cleanly along the bottom boundary to graph_model.js, renderer.js, layout.js, and inspector.js."
-               data-caption-split="Side by side: mixed-concern closure reduced to a focused controller with explicit module seams.">
+               data-caption-before="Before: 57 tightly coupled functions inside app.js crowd into three wide rows."
+               data-caption-after="After: app.js shrinks to 36 controller functions that delegate cleanly to graph_model.js, renderer.js, layout.js, and inspector.js."
+               data-caption-split="Side by side: a sprawling single-file closure becomes a focused controller with clear module boundaries.">
             <div class="ex-shot ex-shot-before">
-              <span class="ex-shot-badge ex-pill-warn">Before · 57 symbols</span>
+              <span class="ex-shot-badge ex-pill-warn">Before · 57 functions</span>
               <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before decoupling showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
-              <span class="ex-shot-badge ex-pill-ok">After · 36 controller symbols</span>
+              <span class="ex-shot-badge ex-pill-ok">After · 36 controller functions</span>
               <img src="../assets/example/after-viewer-app.png" alt="viewer app.js symbol graph after decoupling showing clean calls to graph_model and renderer" loading="lazy" width="1440" height="900" />
             </div>
           </div>
@@ -507,9 +507,9 @@ Pillar Breakdown:
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">5. Align directories to architectural layers &amp; re-verify</h2>
+            <h2 class="section-title">5. Match directories to layers and re-verify</h2>
             <p class="section-sub">
-              Finally, moving CLI modules into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> (with <code>cli.mjs</code> at the root) aligned the filesystem with the 5 architectural layers, replaced 18 explicit file paths in the boundary config with 4 directory globs, and eliminated the last fragmentation warning. Running the full verification suite confirmed every behavior contract stayed intact.
+              Finally, we moved the CLI files into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> subdirectories while keeping <code>cli.mjs</code> at the root. That aligned the folder structure with the five architectural layers, replaced 18 individual file paths in config with 4 directory globs, and cleared the last coupling warning. Running <code>/clarity doctor</code>, <code>/clarity dissect</code>, and the test suite confirmed all nine findings were resolved without breaking existing behavior.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -537,18 +537,16 @@ Pillar Breakdown:
           <div class="ex-terminal" aria-label="Final agent verification session">
             <div class="ex-terminal-bar">
               <span class="ex-terminal-title">Agent session · /clarity doctor &amp; /clarity dissect</span>
-              <span class="ex-pill ex-pill-ok">20/20 clean · 12/12 tests</span>
+              <span class="ex-pill ex-pill-ok">clean · 12/12 tests</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity doctor
 Healthy: 7 components · 0 waivers · 0 unowned files · 0 open findings.
 
 &gt; /clarity dissect
-Verdict: clean | Score: 20/20 | Method: fresh sub-agent
-  ownership: 4/4 · over-engineering: 4/4 · duplication: 4/4
-  simplicity: 4/4 · maintainability: 4/4
+Verdict: clean | Open findings: 0 | Method: fresh sub-agent
 
 Boundaries: 0 violations · 0 cycles · 0 fragmentation signals
-Verification gate: 12/12 tests passed.</pre>
+Verification: 12/12 tests passed.</pre>
           </div>
         </div>
 
