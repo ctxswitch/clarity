@@ -121,7 +121,7 @@
           <a href="#stage-init">1. Map boundaries</a>
           <a href="#stage-evaluate">2. Dissect, then audit</a>
           <a href="#stage-bugs">3. Fix bugs &amp; duplication</a>
-          <a href="#stage-decouple">4. Split the viewer</a>
+          <a href="#stage-decouple">4. Decouple CLI &amp; viewer</a>
           <a href="#stage-verify">5. Align folders &amp; verify</a>
         </nav>
       </div>
@@ -293,7 +293,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td><code>viewer/app.js</code> grew to 1,655 lines mixing six unrelated jobs in one file, making graph logic impossible to unit-test. The help dialog also cited a stale <code>ledger.jsonl</code> filename.</td>
-                <td><code>/clarity decouple</code></td>
+                <td><code>/clarity decouple</code> · <code>/clarity polish</code></td>
               </tr>
               <tr>
                 <td><code>C8</code></td>
@@ -352,7 +352,7 @@ Health summary: 3 P1, 2 P2
           <div>
             <h2 class="section-title">3. Fix correctness bugs and consolidate duplicated helpers</h2>
             <p class="section-sub">
-              Next, we fixed the three correctness bugs (<code>C5</code>, <code>C6</code>, <code>C9</code>), merged the four duplicated helpers into single owners (<code>C4</code>), and removed the pass-through re-export in <code>checker.mjs</code> (<code>C7</code>). The architecture viewer helped surface <code>C6</code> directly: opening <code>runCheck()</code> showed an isolated box with zero callers or callees because the parser saw <code>opts = {}</code> in the function signature and ended the body on line 1.
+              Next, we extracted the single <code>.clarity/boundaries.json</code> writer into <code>config.mjs</code> (<code>C1</code>), merged the four duplicated analysis helpers into single owners (<code>C4</code>), fixed the three correctness bugs (<code>C5</code>, <code>C6</code>, <code>C9</code>), and removed the unnecessary re-exports in <code>checker.mjs</code> (<code>C7</code>). The architecture viewer helped surface <code>C6</code> directly: opening <code>runCheck()</code> showed an isolated box with zero callers or callees because the parser saw <code>opts = {}</code> in the function signature and ended the body on line 1.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -425,19 +425,21 @@ Health summary: 3 P1, 2 P2
     </section>
 
     <!-- ===================================================================
-         STAGE 4 — Decouple the 1,655-LOC Viewer Monolith
+         STAGE 4 — Decouple CLI Wiring and Split the 1,655-Line Viewer
          =================================================================== -->
     <section class="section" id="stage-decouple">
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">4. Split the 1,655-line viewer into focused modules</h2>
+            <h2 class="section-title">4. Decouple CLI wiring and split the 1,655-line viewer</h2>
             <p class="section-sub">
-              Over several iterations, <code>viewer/app.js</code> had absorbed six different jobs into one 1,655-line file: indexing the model, building views, rendering SVG elements, dragging nodes, handling shortcuts, and managing URL state. Because everything lived inside one file wired directly to the DOM, none of the graph logic could be unit-tested. Running <code>/clarity decouple viewer/app.js</code> extracted two dedicated modules—<code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node) and <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights)—reducing <code>viewer/app.js</code> to an 884-line UI controller without adding a bundler or external dependencies.
+              With the bugs and duplicates cleared, we tackled the two structural decoupling findings. First, we moved interactive prompts, stdin/stdout handling, and shutdown signals out of <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code> back into <code>cli.mjs</code> (<code>C2</code>). Then we split <code>viewer/app.js</code> (<code>C3</code>)—which had grown to 1,655 lines mixing six jobs in one DOM-bound file—into <code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node), <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights), and an 884-line controller in <code>viewer/app.js</code>, and corrected the stale <code>ledger.jsonl</code> reference in <code>viewer/index.html</code>.
             </p>
           </div>
           <div class="ex-cmd-stack">
+            <code>/clarity decouple C2</code>
             <code>/clarity decouple viewer/app.js</code>
+            <code>/clarity polish viewer/index.html</code>
           </div>
         </div>
 
