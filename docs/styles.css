@@ -1711,6 +1711,10 @@ button {
   margin-bottom: 24px;
 }
 
+.ex-split-even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .ex-terminal {
   border: 1px solid var(--code-border);
   border-radius: var(--r-md);
