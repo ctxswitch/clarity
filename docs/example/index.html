@@ -241,7 +241,7 @@ Verdict: blocking | 1 P0, 2 P1, 1 P2
 
   C1 [P0] hooks.mjs &amp; ledger.mjs write boundaries.json outside config.mjs
   C2 [P1] CLI prompts, stdio &amp; signals leaked into hooks/ and viz/
-  C3 [P1] viewer/app.js mixes 6 subsystems in one 1,655-line closure
+  C3 [P1] viewer/app.js mixes 6 responsibilities in one 1,655-line file
   C8 [P2] 18 CLI files across 5 layers sit flat in scripts/clarity_cli/</pre>
           </div>
 
@@ -257,7 +257,7 @@ Health summary: 3 P1, 2 P2
   C4 [P1] 4 core helpers copy-pasted &amp; drifting across CLI modules
   C5 [P1] Substring false positive in checker; doctor ignores tsconfig aliases
   C6 [P1] Symbol parser ends bodies on opts = {} params (85+ edges dropped)
-  C7 [P2] Pass-through re-export in checker.mjs adds a spurious hop
+  C7 [P2] Unnecessary re-exports in checker.mjs force indirect imports
   C9 [P2] Synchronous main() lets async errors bypass top-level handling</pre>
           </div>
         </div>
@@ -344,7 +344,7 @@ Health summary: 3 P1, 2 P2
     </section>
 
     <!-- ===================================================================
-         STAGE 3 — Fix Bugs, Cut Duplication & Delete Pass-Through Barrel
+         STAGE 3 — Fix Bugs, Consolidate Duplicates & Remove Unnecessary Re-exports
          =================================================================== -->
     <section class="section section-tinted" id="stage-bugs">
       <div class="container">
@@ -379,14 +379,14 @@ Health summary: 3 P1, 2 P2
           </div>
           <div class="ex-compare-stage" data-mode="before"
                data-caption-before="Before: runCheck() appears isolated with zero edges because opts = {} in its signature ended body parsing on line 1."
-               data-caption-after="After: skipping braces inside parameter lists restores the full 2-hop graph—upstream callers on top and 26 downstream callees below."
+               data-caption-after="After: skipping braces inside parameter lists restores the full call graph—upstream callers on top and 26 downstream callees below."
                data-caption-split="Side by side: one parser fix restored more than 85 missing call edges across the repository.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-danger">Before · 0 edges</span>
               <img src="../assets/example/before-runcheck.png" alt="runCheck call path before fix showing isolated node with zero edges" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
-              <span class="ex-shot-badge ex-pill-ok">After · full 2-hop trace</span>
+              <span class="ex-shot-badge ex-pill-ok">After · callers &amp; callees restored</span>
               <img src="../assets/example/after-runcheck.png" alt="runCheck call path after fix showing full upstream and downstream call graph" loading="lazy" width="1440" height="900" />
             </div>
           </div>
@@ -410,10 +410,10 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-stage" data-mode="before"
                data-caption-before="Before: cli-analysis is flagged for flat-folder coupling, and discover.mjs and doctor.mjs route file imports through checker.mjs."
                data-caption-after="After: the analysis layer sits cleanly in scripts/clarity_cli/analysis/, imports files.mjs directly, and deletes ~150 duplicated lines."
-               data-caption-split="Side by side: the unnecessary re-export hop is gone, duplicate helpers are merged, and the coupling warning is cleared.">
+               data-caption-split="Side by side: unnecessary re-exports are removed, duplicate helpers are merged, and the coupling warning is cleared.">
             <div class="ex-shot ex-shot-before">
-              <span class="ex-shot-badge ex-pill-warn">Before · fragmented + barrel hop</span>
-              <img src="../assets/example/before-cli-analysis.png" alt="cli-analysis before refactoring with fragmentation overlay and checker barrel hop" loading="lazy" width="1440" height="900" />
+              <span class="ex-shot-badge ex-pill-warn">Before · flat folder + indirect re-exports</span>
+              <img src="../assets/example/before-cli-analysis.png" alt="cli-analysis before refactoring showing flat-folder coupling warning and indirect re-exports through checker.mjs" loading="lazy" width="1440" height="900" />
             </div>
             <div class="ex-shot ex-shot-after">
               <span class="ex-shot-badge ex-pill-ok">After · clean analysis/ layer</span>
@@ -433,7 +433,7 @@ Health summary: 3 P1, 2 P2
           <div>
             <h2 class="section-title">4. Split the 1,655-line viewer into focused modules</h2>
             <p class="section-sub">
-              Over several iterations, <code>viewer/app.js</code> had absorbed six different jobs into one 1,655-line file: indexing the model, building views, rendering SVG elements, dragging nodes, handling shortcuts, and managing URL state. Because everything lived inside one browser closure, none of the graph logic could be unit-tested. Running <code>/clarity decouple viewer/app.js</code> extracted two dedicated modules—<code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node) and <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights)—reducing <code>viewer/app.js</code> to an 884-line UI controller without adding a bundler or external dependencies.
+              Over several iterations, <code>viewer/app.js</code> had absorbed six different jobs into one 1,655-line file: indexing the model, building views, rendering SVG elements, dragging nodes, handling shortcuts, and managing URL state. Because everything lived inside one file wired directly to the DOM, none of the graph logic could be unit-tested. Running <code>/clarity decouple viewer/app.js</code> extracted two dedicated modules—<code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node) and <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights)—reducing <code>viewer/app.js</code> to an 884-line UI controller without adding a bundler or external dependencies.
             </p>
           </div>
           <div class="ex-cmd-stack">
@@ -489,7 +489,7 @@ Health summary: 3 P1, 2 P2
           <div class="ex-compare-stage" data-mode="before"
                data-caption-before="Before: 57 tightly coupled functions inside app.js crowd into three wide rows."
                data-caption-after="After: app.js shrinks to 36 controller functions that delegate cleanly to graph_model.js, renderer.js, layout.js, and inspector.js."
-               data-caption-split="Side by side: a sprawling single-file closure becomes a focused controller with clear module boundaries.">
+               data-caption-split="Side by side: an overgrown 1,655-line file becomes a focused controller with clear module boundaries.">
             <div class="ex-shot ex-shot-before">
               <span class="ex-shot-badge ex-pill-warn">Before · 57 functions</span>
               <img src="../assets/example/before-viewer-app.png" alt="viewer app.js symbol graph before decoupling showing 57 functions across 3 wrapped bands" loading="lazy" width="1440" height="900" />
@@ -593,6 +593,6 @@ Verification: 12/12 tests passed.</pre>
     </div>
   </div>
 
-  <script src="../app.js?v=20261224a" defer></script>
+  <script src="../app.js?v=20261224b" defer></script>
 </body>
 </html>

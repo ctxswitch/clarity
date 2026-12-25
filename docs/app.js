@@ -297,7 +297,7 @@
       desc: "Merges over-split tiny sibling files, mutual import cycles, and pass-through re-export stubs back into cohesive modules.",
       when: "Use when an agent shattered one small feature across too many tiny files.",
       preview: `> /clarity defrag src/webhooks\n\nConsolidated 3 circular sibling files into webhooks/verify.ts:\n  - Removed factory.ts single-caller wrapper\n  - Eliminated hmac.ts <-> parse.ts cycle\n  - Updated callers & verified tests`,
-      note: "Turns tangled multi-file hops back into a single linear read.",
+      note: "Turns tangled multi-file indirection back into a single linear read.",
     },
     {
       name: "simplify",
