@@ -64,7 +64,7 @@ Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, de
 5. **Prior Findings Check** *(if any overlapped)*
 6. **Structural Findings** (grouped `P0` → `P1` → `P2` → `P3`, with assigned `C<n>` ledger IDs and clickable links).
 7. **Recommended Actions (Ordered Sequence)**: map **every** actionable finding (`P0` → `P1` → `P2`, boundary moves & cycle breaks first, then mixed-concern splits and layer alignment, then over-split merges) into a numbered command list with concise focus context:
-   - Only recommend commands from `/clarity split`, `/clarity defrag`, `/clarity waive` (plus `/clarity init` only for unowned modules). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity dissect <target>` as the single final re-verification step if any changes were recommended.
+   - Only recommend commands from `/clarity split`, `/clarity defrag`, `/clarity waive` (plus `/clarity sync` only for unowned modules). Never recommend `/clarity audit`, `/clarity dissect`, `/clarity review`, or `/clarity blueprint` as a remediation step. Skip commands that address zero issues. End with `/clarity dissect <target>` as the single final re-verification step if any changes were recommended.
 8. **What Holds Cleanly**
 9. **Ledger line**: `Open ledger: X P0, Y P1, Z P2, W P3`.
 

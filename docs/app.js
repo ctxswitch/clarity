@@ -195,7 +195,7 @@
   }
 
   /* ==========================================================================
-     5. Interactive 14-Command Workbench
+     5. Interactive 15-Command Workbench
      ========================================================================== */
   const PHASE_ORDER = ["Setup", "Design", "Evaluate", "Act"];
 
@@ -204,19 +204,28 @@
       name: "init",
       cat: "Setup",
       syntax: "/clarity init",
-      desc: "Inspects the repository, drafts component ownership and architectural rules, surfaces existing shortcuts for your decision, and commits your boundaries to git.",
-      when: "Run once when adding Clarity to a repository, or when major new packages are added.",
+      desc: "Day-one setup: inspects the repository, drafts initial component ownership and architectural rules, surfaces existing shortcuts for your decision, and commits your boundaries to git.",
+      when: "Run once when adding Clarity to a repository.",
       preview: `> /clarity init\n\nDiscovered 7 components:\n  cli-core      scripts/clarity_cli/core/**\n  cli-analysis  scripts/clarity_cli/analysis/**\n  cli-viz       scripts/clarity_cli/viz/**\n  cli-hooks     scripts/clarity_cli/hooks/**\n  viewer        viewer/**\n  docs          docs/**, scripts/preview-docs.mjs\n\nConfirmed boundaries committed to git.`,
       note: "Your architectural decisions now survive across new sessions and teammates.",
+    },
+    {
+      name: "sync",
+      cat: "Setup",
+      syntax: "/clarity sync",
+      desc: "Updates component boundaries when you add, rename, or reorganize packages and directories—while preserving all existing confirmed rules and waivers.",
+      when: "Run after adding new modules, creating a package, or reorganizing folders.",
+      preview: `> /clarity sync\n\nDetected repository changes:\n  + New module: crates/webhooks (4 files)\n  ~ Moved glob: scripts/clarity_cli/** -> skills/clarity/scripts/clarity_cli/**\n\nPreserving 6 existing rules and 0 waivers.\nConfirm boundary updates?`,
+      note: "Keeps your component map current without rebuilding from scratch.",
     },
     {
       name: "doctor",
       cat: "Setup",
       syntax: "/clarity doctor",
-      desc: "Checks boundary patterns, newly added unowned files, unused waivers, and stale open findings so your configuration stays accurate as the repo evolves.",
-      when: "Run periodically or after renaming and reorganizing directories.",
-      preview: `> /clarity doctor\n\nChecking component globs...        ok\nChecking unowned source files...   1 new file found\nChecking active waivers...         all valid\nChecking tracked open findings...  up to date`,
-      note: "Keeps your architectural config aligned with real directory changes.",
+      desc: "Diagnoses and repairs broken or stale Clarity state: dead path globs, broken named rules, unused waivers, and orphaned or stale open findings.",
+      when: "Run to check config health or prune stale waivers and orphaned findings.",
+      preview: `> /clarity doctor\n\nChecking component globs...        ok\nChecking named rules...            ok\nChecking active waivers...         1 unused waiver (W2 -> safe to prune)\nChecking tracked open findings...  up to date`,
+      note: "Finds and cleans up broken or stale configuration and ledger entries.",
     },
     {
       name: "hooks",

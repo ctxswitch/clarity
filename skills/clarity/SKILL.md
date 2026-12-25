@@ -1,14 +1,15 @@
 ---
 name: clarity
-version: 0.1.2
+version: 0.1.3
 description: >-
   Stateful architecture and code-health skill for new changes and existing
   codebases. Use when the user asks for a clarity review, codebase audit,
   structural dissection, ownership/boundary check, interactive codebase
   visualization, splitting mixed modules, defragging/consolidating
   over-split files, code simplification pass, duplicate helper extraction,
-  human readability polish, pre-code architecture blueprint, boundary health
-  doctor, or to initialize and enforce component boundary rules.
+  human readability polish, pre-code architecture blueprint, syncing updated
+  boundaries, boundary health doctor, or to initialize and enforce component
+  boundary rules.
 ---
 
 `clarity` enforces clean component ownership, catches correctness bugs, eliminates over-engineering and unnecessary duplication, optimizes for simple and maintainable implementations without breaking behavior, and tracks findings across sessions.
@@ -28,8 +29,9 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 
 | Category | Command | Purpose | Playbook |
 |---|---|---|---|
-| **Setup** | `init` | Inspect repo + confirm boundaries → write `.clarity/boundaries.json` & `.clarity/ledger.json` | [reference/init.md](reference/init.md) |
-| | `doctor` | Detect dead globs, unused waivers, unowned modules, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
+| **Setup** | `init` | Day-1 setup: inspect repo + confirm initial boundaries → write `.clarity/boundaries.json` & `.clarity/ledger.json` | [reference/init.md](reference/init.md) |
+| | `sync` | Update `.clarity/boundaries.json` for new, renamed, or reorganized modules while preserving rules & waivers | [reference/sync.md](reference/sync.md) |
+| | `doctor` | Diagnose & repair dead globs, broken rules, unused waivers, and stale/orphaned ledger entries | [reference/doctor.md](reference/doctor.md) |
 | | `hooks [status\|on\|off\|reset]` | Install/manage fast deterministic `P0` boundary hooks across all agent harnesses & Git | [reference/hooks.md](reference/hooks.md) |
 | **Design** | `blueprint [feature]` | No-code Architecture Blueprint before coding (ownership, placement, justified abstractions) | [reference/blueprint.md](reference/blueprint.md) |
 | **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health defects between changes | [reference/review.md](reference/review.md) |
@@ -53,7 +55,7 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 
 1. **Isolated reviewer:** `review`, `audit`, and `dissect` MUST delegate code inspection to one fresh read-only sub-agent whenever a sub-agent tool is exposed. Only fall back inline if no sub-agent tool exists, and prefix the report with `⚠️ DEGRADED: inline <command> (no sub-agent tool exposed)`.
 2. **Evidence before edits:** `split`, `defrag`, `simplify`, `extract`, and `polish` MUST read [reference/anti-patterns.md](reference/anti-patterns.md) immediately before editing code and MUST run both `clarity check` and `clarity verify` before declaring success or marking findings `fixed`. (Early refusal in `extract`, `split`, or `defrag` Step 2 makes zero edits and skips `clarity verify`.)
-3. **Never repair drift as a side effect:** Do not edit `.clarity/boundaries.json` or product code as a side effect of another command; report config drift in one line and let the user invoke `doctor` or `init`.
+3. **Never repair drift as a side effect:** Do not edit `.clarity/boundaries.json` or product code as a side effect of another command; report config drift in one line and let the user invoke `sync` or `doctor`.
 4. **No silent waivers:** Never add a waiver to `.clarity/boundaries.json` without explicit user confirmation and a concrete reason.
 5. **Deliver before bookkeeping:** Evaluation commands (`review`, `audit`, `dissect`) always present the full report + 1–4 rating + ordered **Recommended Actions** first, persist confirmed findings to `.clarity/ledger.json`, and close with targeted triage questions last.
 6. **Never stall or prompt-loop:** `<skill-dir>/scripts/clarity` is 100% local/offline Node stdlib—always run it sandboxed (never escalate to `BypassSandbox`). Emit a concise one-line progress note before wide scans, verification suites, or sub-agents. In `review`, `audit`, and `dissect`, pass the diff/scope directly in the sub-agent prompt and instruct the sub-agent to use `read_file` (and built-in non-shell search tools) **only—never shell commands**—so sub-agents never trigger interactive shell-approval prompts.

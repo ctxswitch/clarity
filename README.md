@@ -66,7 +66,7 @@ Clarity separates **structure** (`dissect`) from **code health** (`audit`), and 
 
 ### Stateful Across Sessions
 
-Clarity tracks boundaries, named architectural rules, waivers, and open findings (`P0`–`P3`) in `.clarity/` (managed for you by `init`, `doctor`, `review`, `audit`, `dissect`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, compute a deterministic `1–4` median rating (`4` = best) alongside exact `P0`–`P3` counts (with no rigid pass/fail verdict—you decide what to address), flag stale findings automatically when files change, and output a prioritized action plan.
+Clarity tracks boundaries, named architectural rules, waivers, and open findings (`P0`–`P3`) in `.clarity/` (managed for you by `init`, `sync`, `doctor`, `review`, `audit`, `dissect`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, compute a deterministic `1–4` median rating (`4` = best) alongside exact `P0`–`P3` counts (with no rigid pass/fail verdict—you decide what to address), flag stale findings automatically when files change, and output a prioritized action plan.
 
 ### Interactive Architecture Viewer
 
@@ -86,8 +86,9 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 
 | Category | Command | Purpose |
 |---|---|---|
-| **Setup** | `init` | Discover repository structure, confirm boundaries, and initialize tracking |
-| | `doctor` | Detect dead paths, unused waivers, unowned modules, and stale or orphaned findings |
+| **Setup** | `init` | Day-1 setup: discover repository structure, confirm initial boundaries, and initialize tracking |
+| | `sync` | Update component boundaries for new, renamed, or reorganized modules while preserving rules and waivers |
+| | `doctor` | Diagnose and repair dead paths, broken rules, unused waivers, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
 | **Design** | `blueprint [feature]` | Produce a no-code Architecture Blueprint defining ownership, abstractions, and dependencies before coding |
 | **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health regressions between changes |

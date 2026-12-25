@@ -1,6 +1,8 @@
 # Clarity Init
 
-`init` creates or updates `.clarity/boundaries.json` (the single source of truth for component ownership, named architectural rules, forbidden dependencies, thresholds, verification commands, and waivers) and initializes `.clarity/ledger.json` if missing.
+`init` bootstraps `.clarity/boundaries.json` (the single source of truth for component ownership, named architectural rules, forbidden dependencies, verification commands, and waivers) and `.clarity/ledger.json` on day one.
+
+If `.clarity/boundaries.json` already exists, recommend [sync.md](sync.md) (`/clarity sync`) to add new or moved modules without rebuilding from scratch—and only proceed with `init` if the user explicitly wants to regenerate the boundary map from scratch.
 
 ### What belongs in `.clarity/boundaries.json`
 - User-confirmed component ownership (`owns`, `must_not_know`, `paths`), machine-checked `forbid_imports`, `module_prefixes`, `entrypoints`, named architectural `rules`, `verify_commands`, and user-confirmed `waivers`.
@@ -18,9 +20,9 @@ Tell the user in one line that you are discovering packages and boundaries, then
 
 `clarity discover` (~200–500ms, honors `.gitignore`) returns **every** package manifest, **every** module directory (with file count, non-test LOC, and the first 3 doc-comment lines of `mod.rs`/`lib.rs`/`index.ts`/`__init__.py`), detected entrypoints, `tsconfig.json` path aliases, root architecture docs, and suggested verify commands.
 
-Then read **only 1–2 high-level architecture docs** listed in `discover.docs` (e.g., `AGENTS.md` or `ARCHITECTURE.md`, plus existing `.clarity/boundaries.json` if updating). **Do NOT sequentially open dozens of source files**—only spot-read an individual `mod.rs`/`index.ts` if `discover.modules` returned an empty `doc_header` and the directory name is ambiguous.
+Then read **only 1–2 high-level architecture docs** listed in `discover.docs` (e.g., `AGENTS.md` or `ARCHITECTURE.md`). **Do NOT sequentially open dozens of source files**—only spot-read an individual `mod.rs`/`index.ts` if `discover.modules` returned an empty `doc_header` and the directory name is ambiguous.
 
-If `.clarity/boundaries.json` already exists, focus only on missing, renamed, or stale components. Never silently wipe confirmed rules or waivers.
+If rebuilding an existing `.clarity/boundaries.json` from scratch, never silently wipe confirmed rules or waivers without explicit user approval.
 
 ## Step 2: Draft complete coverage across ALL packages
 

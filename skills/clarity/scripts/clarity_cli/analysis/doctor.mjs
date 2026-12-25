@@ -92,7 +92,7 @@ export function runDoctor(cfg) {
       severity: "mention",
       target: dir,
       summary: `${count} non-test file(s) under '${dir}' are not claimed by any component.`,
-      fix: "Add them to a component or ignore_paths in .clarity/boundaries.json.",
+      fix: "Run `/clarity sync` to add them to a component or ignore_paths in .clarity/boundaries.json.",
     });
   }
 
