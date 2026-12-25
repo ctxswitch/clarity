@@ -1,96 +1,25 @@
 /**
  * Lightweight polyglot symbol & call-site extractor for interactive code-path visualization.
- * Supports Rust, TypeScript/JS, Go, and Python without external parsers or LSPs.
+ * Supports Rust, TypeScript/JS, Go, Python, Java, Kotlin, C#, C, C++, Ruby, PHP, Swift, and Zig.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { rustTestLineMask, splitLines, stripLeadingGenerics } from "./analyzers_rust.mjs";
-
-// Generic/ubiquitous call names excluded from heuristic cross-file name fallback
-const COMMON_NAMES = new Set([
-  "new", "default", "from", "into", "clone", "fmt", "drop", "eq", "ne", "cmp", "hash",
-  "get", "set", "len", "is_empty", "push", "pop", "insert", "remove", "clear", "iter",
-  "map", "filter", "collect", "unwrap", "expect", "ok", "err", "some", "none", "run",
-  "start", "stop", "init", "close", "open", "read", "write", "flush", "sync", "send",
-  "recv", "next", "parse", "build", "create", "update", "delete", "list", "check",
-  "validate", "handle", "process", "apply", "call", "render", "toString", "valueOf",
-  "useState", "useEffect", "useMemo", "useCallback", "useRef", "useContext", "main",
-  "if", "for", "while", "match", "switch", "catch", "return", "sizeof", "typeof",
-  "async", "await", "super", "self", "this", "print", "println", "eprintln", "format",
-  "vec", "assert", "assert_eq", "assert_ne", "debug", "info", "warn", "error", "trace",
-]);
-
-function stripStringsAndCommentsC(line) {
-  return line
-    .replace(/\/\/.*/g, "")
-    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""');
-}
-
-function extractCallsFromBody(bodyLines, language) {
-  const calls = new Set();
-  for (const raw of bodyLines) {
-    const line = language === "python" ? raw.replace(/#.*/, "") : stripStringsAndCommentsC(raw);
-    for (const m of line.matchAll(/(?:([A-Za-z_][A-Za-z0-9_]*)\s*(?:::|\.)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:::<[^>]*>)?\s*\(/g)) {
-      const qual = m[1] || "";
-      const name = m[2];
-      if (!name || name.length < 2) continue;
-      if (COMMON_NAMES.has(name) && !qual) continue;
-      calls.add(qual ? `${qual}.${name}` : name);
-    }
-    if (language === "typescript") {
-      for (const m of line.matchAll(/<([A-Z][A-Za-z0-9_]*)\b/g)) {
-        calls.add(m[1]);
-      }
-    }
-  }
-  return [...calls];
-}
-
-function findBraceEnd(lines, startIdx, { skipParens = false, afterArrow = false } = {}) {
-  let depth = 0;
-  let parenDepth = 0;
-  let sawOpen = false;
-  let sawParams = !skipParens;
-  let sawArrow = !afterArrow;
-
-  for (let i = startIdx; i < lines.length; i += 1) {
-    const cleaned = stripStringsAndCommentsC(lines[i]);
-    for (let j = 0; j < cleaned.length; j += 1) {
-      const ch = cleaned[j];
-      if (!sawOpen) {
-        if (ch === "(") {
-          parenDepth += 1;
-          sawParams = true;
-          continue;
-        }
-        if (ch === ")" && parenDepth > 0) {
-          parenDepth -= 1;
-          continue;
-        }
-        if (parenDepth > 0) continue;
-        if (!sawArrow) {
-          if (ch === "=" && cleaned[j + 1] === ">") {
-            sawArrow = true;
-            j += 1;
-          }
-          continue;
-        }
-      }
-      if (ch === "{") {
-        if (!sawOpen && !sawParams && skipParens) continue;
-        depth += 1;
-        sawOpen = true;
-      } else if (ch === "}") {
-        if (!sawOpen) continue;
-        depth -= 1;
-        if (depth <= 0) return i;
-      }
-    }
-    if (!sawOpen && sawArrow && parenDepth === 0 && cleaned.includes(";")) return i;
-  }
-  return Math.min(startIdx + 1, lines.length - 1);
-}
+import {
+  COMMON_NAMES,
+  extractCallsFromBody,
+  extractCFamilySymbols,
+  extractCSharpSymbols,
+  extractJavaSymbols,
+  extractKotlinSymbols,
+  extractPhpSymbols,
+  extractRubySymbols,
+  extractSwiftSymbols,
+  extractZigSymbols,
+  findBraceEnd,
+  stripStringsAndCommentsC,
+} from "./symbols_lang.mjs";
 
 function extractRustSymbols(lines) {
   const mask = rustTestLineMask(lines);
@@ -322,6 +251,14 @@ export function extractFileSymbols(repoRoot, relPath, language) {
   if (language === "typescript") return extractTsSymbols(lines);
   if (language === "go") return extractGoSymbols(lines);
   if (language === "python") return extractPythonSymbols(lines);
+  if (language === "java") return extractJavaSymbols(lines);
+  if (language === "kotlin") return extractKotlinSymbols(lines);
+  if (language === "csharp") return extractCSharpSymbols(lines);
+  if (language === "c" || language === "cpp") return extractCFamilySymbols(lines, language);
+  if (language === "ruby") return extractRubySymbols(lines);
+  if (language === "php") return extractPhpSymbols(lines);
+  if (language === "swift") return extractSwiftSymbols(lines);
+  if (language === "zig") return extractZigSymbols(lines);
   return [];
 }
 
@@ -372,7 +309,7 @@ export function resolveCallEdges(symbols, fileMetaList, fileOutboundMap) {
 
       let target = null;
 
-      // 1. Same file (prefer same parent for self.method())
+      // 1. Same file (prefer same parent for self/this.method())
       if (qual === "self" || qual === "Self" || qual === "this") {
         target = sameFileSyms.find((s) => s.id !== sym.id && s.name === name && s.parent === sym.parent)
           || sameFileSyms.find((s) => s.id !== sym.id && s.name === name);
@@ -401,12 +338,12 @@ export function resolveCallEdges(symbols, fileMetaList, fileOutboundMap) {
         }
       }
 
-      // 3. Same-directory sibling (e.g. Rust `impl ZplFs` split across files or Go package siblings)
+      // 3. Same-directory sibling (e.g. Rust `impl`, Go package siblings, C headers, Swift module files)
       if (!target && dirMap) {
         const cands = (dirMap.get(name) || []).filter((s) => s.id !== sym.id);
         if (cands.length === 1) {
           target = cands[0];
-        } else if (cands.length > 1 && sym.parent && (qual === "self" || qual === "Self")) {
+        } else if (cands.length > 1 && sym.parent && (qual === "self" || qual === "Self" || qual === "this")) {
           target = cands.find((s) => s.parent === sym.parent) || null;
         }
       }

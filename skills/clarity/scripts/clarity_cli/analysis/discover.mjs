@@ -6,7 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeFile, parseTsconfigAliases, SKIP_DIRS } from "./analyzers.mjs";
+import { analyzeFile, parseComposerAliases, parseTsconfigAliases, SKIP_DIRS } from "./analyzers.mjs";
 import { normalizeRelPath } from "../core/config.mjs";
 import { walkRepoFiles } from "./files.mjs";
 
@@ -131,6 +131,74 @@ function findManifests(repoRoot) {
       } else if (entry.name === "pyproject.toml") {
         packages.push({ kind: "python", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
         if (relDir === "") verifyCommands.add("pytest");
+      } else if (entry.name === "pom.xml") {
+        const text = fs.readFileSync(absFile, "utf8");
+        const artMatch = text.match(/<artifactId>([^<]+)<\/artifactId>/);
+        packages.push({
+          kind: "maven",
+          path: relDir || ".",
+          manifest: relFile,
+          name: artMatch ? artMatch[1].trim() : path.basename(absDir),
+        });
+        if (relDir === "") verifyCommands.add("mvn test");
+      } else if (entry.name === "build.gradle" || entry.name === "build.gradle.kts") {
+        packages.push({ kind: "gradle", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
+        if (relDir === "") {
+          verifyCommands.add(fs.existsSync(path.join(repoRoot, "gradlew")) ? "./gradlew test" : "gradle test");
+        }
+      } else if (entry.name.endsWith(".csproj")) {
+        packages.push({
+          kind: "dotnet",
+          path: relDir || ".",
+          manifest: relFile,
+          name: entry.name.replace(/\.csproj$/, ""),
+        });
+        verifyCommands.add("dotnet test");
+      } else if (entry.name === "CMakeLists.txt") {
+        const text = fs.readFileSync(absFile, "utf8");
+        const projMatch = text.match(/project\s*\(\s*([A-Za-z0-9_.-]+)/i);
+        packages.push({
+          kind: "cmake",
+          path: relDir || ".",
+          manifest: relFile,
+          name: projMatch ? projMatch[1] : path.basename(absDir),
+        });
+      } else if (entry.name === "Gemfile") {
+        packages.push({ kind: "ruby", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
+        if (relDir === "") {
+          verifyCommands.add(fs.existsSync(path.join(repoRoot, "spec")) ? "bundle exec rspec" : "bundle exec rake test");
+        }
+      } else if (entry.name === "composer.json") {
+        try {
+          const pkg = JSON.parse(fs.readFileSync(absFile, "utf8"));
+          packages.push({
+            kind: "php",
+            path: relDir || ".",
+            manifest: relFile,
+            name: String(pkg.name || path.basename(absDir)),
+          });
+          if (relDir === "") {
+            verifyCommands.add(pkg.scripts?.test ? "composer test" : "vendor/bin/phpunit");
+          }
+          for (const a of parseComposerAliases(absFile, relFile, relDir)) {
+            tsconfigAliases.push({ manifest: a.manifest, prefix: a.prefix, target: a.target });
+          }
+        } catch {
+          // Ignore malformed composer.json
+        }
+      } else if (entry.name === "Package.swift") {
+        const text = fs.readFileSync(absFile, "utf8");
+        const nameMatch = text.match(/name\s*:\s*"([^"]+)"/);
+        packages.push({
+          kind: "swift",
+          path: relDir || ".",
+          manifest: relFile,
+          name: nameMatch ? nameMatch[1] : path.basename(absDir),
+        });
+        if (relDir === "") verifyCommands.add("swift test");
+      } else if (entry.name === "build.zig") {
+        packages.push({ kind: "zig", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
+        if (relDir === "") verifyCommands.add("zig build test");
       } else if (entry.name === "tsconfig.json") {
         for (const a of parseTsconfigAliases(absFile, relFile, relDir)) {
           tsconfigAliases.push({ manifest: a.manifest, prefix: a.prefix, target: a.target });
@@ -174,6 +242,15 @@ export function runDiscover(cfg) {
       base === "main.rs" ||
       base === "main.go" ||
       base === "main.tsx" ||
+      base === "main.c" ||
+      base === "main.cc" ||
+      base === "main.cpp" ||
+      base === "main.zig" ||
+      base === "main.swift" ||
+      base === "Program.cs" ||
+      base === "Main.java" ||
+      base === "Application.java" ||
+      base === "Main.kt" ||
       rel.includes("/src/bin/") ||
       rel.startsWith("cmd/")
     ) {
@@ -192,7 +269,14 @@ export function runDiscover(cfg) {
 
     if (
       !bucket.doc_header &&
-      (base === "mod.rs" || base === "lib.rs" || base === "index.ts" || base === "index.tsx" || base === "__init__.py")
+      (base === "mod.rs" ||
+        base === "lib.rs" ||
+        base === "index.ts" ||
+        base === "index.tsx" ||
+        base === "__init__.py" ||
+        base === "root.zig" ||
+        base === "lib.zig" ||
+        base === "index.php")
     ) {
       const dirOfFile = path.posix.dirname(rel);
       if (dirOfFile === bucketKey) {

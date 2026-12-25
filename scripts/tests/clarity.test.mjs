@@ -830,3 +830,274 @@ test("symbol extractor preserves function bodies with default or destructured ob
     assert.equal(restored.symId, byName.get("runEntry")[0]);
   });
 });
+
+test("Java, Kotlin, C#, C, C++, Ruby, PHP, Swift, and Zig analyzers extract imports, symbols, call edges, and manifests", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "java-web", paths: ["jvm/src/main/java/com/acme/web/**"], forbid_imports: ["java-db"] },
+          { name: "java-db", paths: ["jvm/src/main/java/com/acme/db/**"], module_prefixes: ["com.acme.db."] },
+          { name: "kt-app", paths: ["kt/src/main/kotlin/**"] },
+          { name: "cs-app", paths: ["dotnet/**"], module_prefixes: ["Acme."] },
+          { name: "c-core", paths: ["native/**"] },
+          { name: "rb-app", paths: ["ruby/**"] },
+          { name: "php-web", paths: ["php/app/Http/**"], forbid_imports: ["php-db"] },
+          { name: "php-db", paths: ["php/app/Data/**"] },
+          { name: "swift-app", paths: ["swift/Sources/**"] },
+          { name: "zig-app", paths: ["zig/src/**"] },
+        ],
+      }),
+    );
+
+    // Java (boundary violation + symbol/call edge + test exclusion)
+    writeFile(root, "jvm/pom.xml", "<project><artifactId>acme-jvm</artifactId></project>\n");
+    writeFile(
+      root,
+      "jvm/src/main/java/com/acme/db/UserRepo.java",
+      `package com.acme.db;
+public class UserRepo {
+  public String loadUser(int id) {
+    return "u" + id;
+  }
+}
+`,
+    );
+    writeFile(
+      root,
+      "jvm/src/main/java/com/acme/web/UserController.java",
+      `package com.acme.web;
+import com.acme.db.UserRepo;
+// import com.acme.ignored.Fake;
+public class UserController {
+  public String showUser(UserRepo repo) {
+    return repo.loadUser(1);
+  }
+}
+`,
+    );
+    writeFile(
+      root,
+      "jvm/src/test/java/com/acme/web/UserControllerTest.java",
+      `import com.acme.db.UserRepo;\npublic class UserControllerTest {}\n`,
+    );
+
+    // Kotlin
+    writeFile(root, "kt/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n");
+    writeFile(
+      root,
+      "kt/src/main/kotlin/com/acme/Helper.kt",
+      `package com.acme
+fun computeScore(x: Int): Int {
+  return x + 1
+}
+`,
+    );
+    writeFile(
+      root,
+      "kt/src/main/kotlin/com/acme/Main.kt",
+      `package com.acme
+import com.acme.Helper
+class Runner {
+  fun executeJob(): Int {
+    return computeScore(41)
+  }
+}
+`,
+    );
+
+    // C#
+    writeFile(root, "dotnet/Acme.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n");
+    writeFile(
+      root,
+      "dotnet/Program.cs",
+      `using System;
+using Acme.Billing;
+namespace Acme.App {
+  public class Worker {
+    public int RunBatch() {
+      return ComputeTotal();
+    }
+    private int ComputeTotal() {
+      return 42;
+    }
+  }
+}
+`,
+    );
+
+    // C & C++
+    writeFile(root, "native/CMakeLists.txt", "project(native_core)\n");
+    writeFile(
+      root,
+      "native/math_util.h",
+      `#pragma once
+int double_value(int x);
+`,
+    );
+    writeFile(
+      root,
+      "native/math_util.c",
+      `#include "math_util.h"
+int double_value(int x) {
+  return x * 2;
+}
+`,
+    );
+    writeFile(
+      root,
+      "native/engine.cpp",
+      `#include "math_util.h"
+#include <vector>
+class Engine {
+public:
+  int run_step(int n) {
+    return double_value(n);
+  }
+};
+`,
+    );
+
+    // Ruby
+    writeFile(root, "ruby/Gemfile", "source 'https://rubygems.org'\n");
+    writeFile(
+      root,
+      "ruby/lib/calc.rb",
+      `module Calc
+  def self.scale_amount(x)
+    x * 10
+  end
+end
+`,
+    );
+    writeFile(
+      root,
+      "ruby/lib/worker.rb",
+      `require_relative 'calc'
+# require 'ignored_gem'
+class Worker
+  def execute_batch(x)
+    Calc.scale_amount(x)
+  end
+end
+`,
+    );
+
+    // PHP with composer.json PSR-4 autoload + forbid_imports check
+    writeFile(
+      root,
+      "php/composer.json",
+      JSON.stringify({ name: "acme/php", autoload: { "psr-4": { "App\\": "app/" } } }),
+    );
+    writeFile(
+      root,
+      "php/app/Data/InvoiceRepo.php",
+      `<?php
+namespace App\\Data;
+class InvoiceRepo {
+  public function fetchInvoice(int $id): array {
+    return ['id' => $id];
+  }
+}
+`,
+    );
+    writeFile(
+      root,
+      "php/app/Http/InvoiceController.php",
+      `<?php
+namespace App\\Http;
+use App\\Data\\{InvoiceRepo};
+class InvoiceController {
+  public function showInvoice(InvoiceRepo $repo): array {
+    return $repo->fetchInvoice(7);
+  }
+}
+`,
+    );
+
+    // Swift
+    writeFile(root, "swift/Package.swift", 'let package = Package(name: "AcmeSwift")\n');
+    writeFile(
+      root,
+      "swift/Sources/SyncService.swift",
+      `import Foundation
+public struct SyncService {
+  public func runSync() {
+    performUpload()
+  }
+  private func performUpload() {}
+}
+`,
+    );
+
+    // Zig (with inline test block excluded from nonTestLoc & imports)
+    writeFile(root, "zig/build.zig", "const std = @import(\"std\");\n");
+    writeFile(
+      root,
+      "zig/src/math.zig",
+      `pub fn tripleValue(x: i32) i32 {
+    return x * 3;
+}
+`,
+    );
+    writeFile(
+      root,
+      "zig/src/main.zig",
+      `const std = @import("std");
+const math = @import("math.zig");
+
+pub fn computeAnswer(v: i32) i32 {
+    return math.tripleValue(v);
+}
+
+test "inline test excluded" {
+    const testing = @import("testing_only");
+    _ = testing;
+    _ = computeAnswer(1);
+}
+`,
+    );
+
+    const cfg = loadBoundaries(root);
+    const checkRes = runCheck(cfg, { scanAll: true, includeGraph: true });
+
+    // Java & PHP forbid_imports violations detected (while Java test file is excluded)
+    const violFiles = new Set(checkRes.violations.map((v) => v.file));
+    assert.equal(violFiles.has("jvm/src/main/java/com/acme/web/UserController.java"), true);
+    assert.equal(violFiles.has("php/app/Http/InvoiceController.php"), true);
+    assert.equal(violFiles.has("jvm/src/test/java/com/acme/web/UserControllerTest.java"), false);
+
+    // Zig inline test block excluded from nonTestLoc and imports
+    const zigAnalysis = analyzeFile(root, "zig/src/main.zig");
+    assert.equal(zigAnalysis.nonTestLoc, 7);
+    assert.deepEqual(
+      zigAnalysis.imports.map((i) => i.specifier),
+      ["std", "math.zig"],
+    );
+    assert.equal(zigAnalysis.imports[1].resolvedPath, "zig/src/math.zig");
+
+    // Discovery finds all new manifests
+    const disc = runDiscover(cfg);
+    const kinds = new Set(disc.packages.map((p) => p.kind));
+    for (const expected of ["maven", "gradle", "dotnet", "cmake", "ruby", "php", "swift", "zig"]) {
+      assert.equal(kinds.has(expected), true, `expected manifest kind '${expected}'`);
+    }
+
+    // Visualization builds symbols and call edges across all 9 added languages
+    const model = buildVisualizationModel(cfg, { scanAll: true });
+    const idToName = new Map(model.symbols.map((s) => [s[0], s[2]]));
+    const edgeSet = new Set(model.call_edges.map(([u, v]) => `${idToName.get(u)}->${idToName.get(v)}`));
+
+    assert.equal(edgeSet.has("showUser->loadUser"), true, "Java cross-file call edge");
+    assert.equal(edgeSet.has("executeJob->computeScore"), true, "Kotlin call edge");
+    assert.equal(edgeSet.has("RunBatch->ComputeTotal"), true, "C# intra-class call edge");
+    assert.equal(edgeSet.has("run_step->double_value"), true, "C++ -> C call edge");
+    assert.equal(edgeSet.has("execute_batch->scale_amount"), true, "Ruby cross-file call edge");
+    assert.equal(edgeSet.has("showInvoice->fetchInvoice"), true, "PHP PSR-4 cross-file call edge");
+    assert.equal(edgeSet.has("runSync->performUpload"), true, "Swift method call edge");
+    assert.equal(edgeSet.has("computeAnswer->tripleValue"), true, "Zig cross-file call edge");
+  });
+});

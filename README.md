@@ -102,12 +102,20 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 
 ## Supported Languages
 
-Built-in static import, symbol, call-graph, and fragmentation analysis for:
+Built-in static import, symbol, call-graph, and fragmentation analysis for 13 languages:
 
 - **Rust** (`.rs`, `Cargo.toml`, `#[cfg(test)]`-aware)
-- **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, including `tsconfig.json` path aliases)
-- **Go** (`.go`)
-- **Python** (`.py`)
+- **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `tsconfig.json` path aliases)
+- **Go** (`.go`, `go.mod`)
+- **Python** (`.py`, `pyproject.toml`)
+- **Java** (`.java`, `pom.xml`, `build.gradle`)
+- **Kotlin** (`.kt`, `.kts`, `build.gradle.kts`)
+- **C#** (`.cs`, `*.csproj`)
+- **C & C++** (`.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `CMakeLists.txt`)
+- **Ruby** (`.rb`, `Gemfile`)
+- **PHP** (`.php`, `composer.json` PSR-4 autoloading)
+- **Swift** (`.swift`, `Package.swift`)
+- **Zig** (`.zig`, `build.zig`, inline `test` block aware)
 
 ## Development
 

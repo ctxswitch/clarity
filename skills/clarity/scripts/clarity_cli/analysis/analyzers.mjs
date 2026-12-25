@@ -1,15 +1,42 @@
 /**
  * Language-specific import extraction and non-test LOC counting.
- * Supports Rust (.rs, Cargo.toml), TypeScript/JS, Go, and Python.
+ * Supports Rust, TypeScript/JS, Go, Python, Java, Kotlin, C#, C, C++, Ruby, PHP, Swift, and Zig.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeCargoToml, analyzeRust, lineNumberAt, splitLines } from "./analyzers_rust.mjs";
+import {
+  analyzeCFamily,
+  analyzeCSharp,
+  analyzeJava,
+  analyzeKotlin,
+  analyzePhp,
+  analyzeRuby,
+  analyzeSwift,
+  analyzeZig,
+  resolveRelativePath,
+  stripCCommentsPreserveLines,
+} from "./analyzers_lang.mjs";
 import { normalizeRelPath } from "../core/config.mjs";
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
-const SUPPORTED_EXTENSIONS = new Set([".rs", ".go", ".py", ...TS_EXTENSIONS]);
+const C_FAMILY_EXTENSIONS = new Set([".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"]);
+const KOTLIN_EXTENSIONS = new Set([".kt", ".kts"]);
+const SUPPORTED_EXTENSIONS = new Set([
+  ".rs",
+  ".go",
+  ".py",
+  ".java",
+  ".cs",
+  ".rb",
+  ".php",
+  ".swift",
+  ".zig",
+  ...TS_EXTENSIONS,
+  ...C_FAMILY_EXTENSIONS,
+  ...KOTLIN_EXTENSIONS,
+]);
 
 export function isSupportedFile(relPath) {
   const base = path.posix.basename(normalizeRelPath(relPath));
@@ -17,7 +44,7 @@ export function isSupportedFile(relPath) {
   return SUPPORTED_EXTENSIONS.has(path.posix.extname(base).toLowerCase());
 }
 
-export function analyzeFile(repoRoot, relPath, tsAliases = []) {
+export function analyzeFile(repoRoot, relPath, projectAliases = []) {
   const norm = normalizeRelPath(relPath);
   const absPath = path.join(repoRoot, norm);
   if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) return null;
@@ -27,9 +54,17 @@ export function analyzeFile(repoRoot, relPath, tsAliases = []) {
 
   const ext = path.extname(absPath).toLowerCase();
   if (ext === ".rs") return analyzeRust(absPath, norm);
-  if (TS_EXTENSIONS.has(ext)) return analyzeTs(absPath, norm, tsAliases);
+  if (TS_EXTENSIONS.has(ext)) return analyzeTs(absPath, norm, projectAliases);
   if (ext === ".go") return analyzeGo(absPath, norm);
   if (ext === ".py") return analyzePython(absPath, norm);
+  if (ext === ".java") return analyzeJava(absPath, norm);
+  if (KOTLIN_EXTENSIONS.has(ext)) return analyzeKotlin(absPath, norm);
+  if (ext === ".cs") return analyzeCSharp(absPath, norm);
+  if (C_FAMILY_EXTENSIONS.has(ext)) return analyzeCFamily(repoRoot, absPath, norm);
+  if (ext === ".rb") return analyzeRuby(repoRoot, absPath, norm);
+  if (ext === ".php") return analyzePhp(absPath, norm, projectAliases);
+  if (ext === ".swift") return analyzeSwift(absPath, norm);
+  if (ext === ".zig") return analyzeZig(absPath, norm);
   return null;
 }
 
@@ -41,6 +76,14 @@ export const SKIP_DIRS = new Set([
   ".nuxt",
   ".turbo",
   ".cache",
+  ".gradle",
+  ".build",
+  ".zig-cache",
+  "zig-cache",
+  "zig-out",
+  "cmake-build-debug",
+  "cmake-build-release",
+  "DerivedData",
   "target",
   "node_modules",
   "vendor",
@@ -65,11 +108,29 @@ export function parseTsconfigAliases(absFile, relFile, relDir) {
         const targetBase = normalizeRelPath(
           path.posix.join(relDir || ".", String(targets[0]).replace(/\*$/, "")),
         );
-        out.push({ manifest: relFile, scopeDir: relDir || "", prefix, target: targetBase });
+        out.push({ kind: "ts", manifest: relFile, scopeDir: relDir || "", prefix, target: targetBase });
       }
     }
   } catch {
     // Ignore JSONC edge cases
+  }
+  return out;
+}
+
+export function parseComposerAliases(absFile, relFile, relDir) {
+  const out = [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(absFile, "utf8"));
+    const psr4 = parsed?.autoload?.["psr-4"] || {};
+    for (const [ns, rawTarget] of Object.entries(psr4)) {
+      const targetStr = Array.isArray(rawTarget) ? rawTarget[0] : rawTarget;
+      if (!ns || !targetStr) continue;
+      const prefix = ns.endsWith("\\") ? ns : `${ns}\\`;
+      const targetBase = normalizeRelPath(path.posix.join(relDir || ".", String(targetStr)));
+      out.push({ kind: "php", manifest: relFile, scopeDir: relDir || "", prefix, target: targetBase });
+    }
+  } catch {
+    // Ignore malformed composer.json
   }
   return out;
 }
@@ -92,20 +153,15 @@ export function loadTsconfigAliases(repoRoot) {
       } else if (entry.isFile() && entry.name === "tsconfig.json") {
         const relFile = relDir ? `${relDir}/tsconfig.json` : "tsconfig.json";
         aliases.push(...parseTsconfigAliases(path.join(absDir, entry.name), relFile, relDir));
+      } else if (entry.isFile() && entry.name === "composer.json") {
+        const relFile = relDir ? `${relDir}/composer.json` : "composer.json";
+        aliases.push(...parseComposerAliases(path.join(absDir, entry.name), relFile, relDir));
       }
     }
   }
   walk(repoRoot, 0);
   aliases.sort((a, b) => b.scopeDir.length - a.scopeDir.length || b.prefix.length - a.prefix.length);
   return aliases;
-}
-
-function stripCCommentsPreserveLines(text) {
-  const re = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
-  return text.replace(re, (m) => {
-    if (m[0] === "'" || m[0] === '"' || m[0] === "`") return m;
-    return "\n".repeat((m.match(/\n/g) || []).length);
-  });
 }
 
 // --- TypeScript / JavaScript ------------------------------------------------
@@ -124,25 +180,10 @@ function isTsTestFile(norm) {
   );
 }
 
-function resolveRelativePath(fromRel, spec) {
-  if (!spec.startsWith(".")) return null;
-  const base = path.posix.dirname(fromRel);
-  const combined = base === "." ? spec : `${base}/${spec}`;
-  const out = [];
-  for (const seg of combined.split("/")) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") {
-      if (out.length > 0) out.pop();
-    } else {
-      out.push(seg);
-    }
-  }
-  return out.join("/");
-}
-
 function resolveTsAliasPath(fromRel, spec, tsAliases) {
   if (!tsAliases || tsAliases.length === 0) return null;
   for (const a of tsAliases) {
+    if (a.kind && a.kind !== "ts") continue;
     if (a.scopeDir && fromRel !== a.scopeDir && !fromRel.startsWith(`${a.scopeDir}/`)) continue;
     if (a.prefix && spec.startsWith(a.prefix)) {
       const rest = spec.slice(a.prefix.length);
@@ -165,7 +206,9 @@ function analyzeTs(absPath, norm, tsAliases = []) {
   for (const m of cleaned.matchAll(TS_IMPORT_RE)) {
     const spec = m[1] || m[2];
     if (!spec) continue;
-    const resolvedPath = resolveRelativePath(norm, spec) || resolveTsAliasPath(norm, spec, tsAliases);
+    const resolvedPath =
+      (spec.startsWith(".") ? resolveRelativePath(norm, spec) : null) ||
+      resolveTsAliasPath(norm, spec, tsAliases);
     imports.push({
       specifier: spec,
       line: lineNumberAt(cleaned, m.index),
