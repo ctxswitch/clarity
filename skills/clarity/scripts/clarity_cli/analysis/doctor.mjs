@@ -148,7 +148,7 @@ export function runDoctor(cfg) {
         severity: "mention",
         target: f.id,
         summary: `Open finding ${f.id} ('${f.title}') is stale (referenced files changed since last check).`,
-        fix: "Re-verify in your next `clarity review`, `clarity audit`, or `clarity dissect`.",
+        fix: "Re-verify in your next `clarity review` or `clarity audit`.",
       });
     }
   }

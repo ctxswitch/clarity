@@ -1,6 +1,6 @@
 # Clarity Doctor
 
-Diagnose and repair broken or stale state in `.clarity/boundaries.json` and `.clarity/ledger.json`. Maintenance and diagnostics only—never refactor product code or auto-run `sync`/`audit`/`dissect` as a side effect.
+Diagnose and repair broken or stale state in `.clarity/boundaries.json` and `.clarity/ledger.json`. Maintenance and diagnostics only—never refactor product code or auto-run `sync`/`audit` as a side effect.
 
 *(To add new packages/modules or update component boundaries after reorganizing directories, use [sync.md](sync.md).)*
 
@@ -28,4 +28,4 @@ For each category found, propose the exact minimal repair and wait for user appr
 - Prune unused or dead waivers from `.clarity/boundaries.json`.
 - Fix broken rule references or remove deleted component globs.
 - Point new unowned modules or directory reorganizations to `/clarity sync`.
-- Close orphaned ledger findings whose files were deleted (`clarity ledger update <ID> --status fixed --note "Target file removed"`), or re-verify stale open findings with `clarity review`, `clarity audit`, or `clarity dissect`.
+- Close orphaned ledger findings whose files were deleted (`clarity ledger update <ID> --status fixed --note "Target file removed"`), or re-verify stale open findings with `clarity review` or `clarity audit`.

@@ -371,11 +371,19 @@ test("boundary violations, dependency graph cycles, ledger staleness, waivers, a
   });
 });
 
-test("computeScore deterministically derives 1-4 median ratings per mode without verdicts", () => {
+test("computeScore deterministically derives 1-4 median ratings across all 6 categories without verdicts", () => {
   const clean = computeScore([]);
   assert.equal(clean.rating, 4);
   assert.equal(clean.max, 4);
   assert.equal("verdict" in clean, false);
+  assert.deepEqual(Object.keys(clean.categories), [
+    "ownership",
+    "modularity",
+    "correctness",
+    "duplication",
+    "simplicity",
+    "maintainability",
+  ]);
   assert.equal(clean.categories.ownership.rating, 4);
   assert.equal(clean.categories.correctness.rating, 4);
 
@@ -389,46 +397,27 @@ test("computeScore deterministically derives 1-4 median ratings per mode without
   assert.equal(p2Only.categories.ownership.rating, 3);
   assert.equal(p2Only.categories.modularity.rating, 4);
 
-  // Even-count median rounds down conservatively: [P0(1), P1(2)] -> 1
-  const dissectMixed = computeScore(
-    [
-      { severity: "P0", category: "ownership" },
-      { severity: "P1", category: "ownership" },
-      { severity: "P1", category: "modularity" },
-      { severity: "P2", category: "modularity" },
-      { severity: "P1", category: "correctness" },
-    ],
-    { mode: "dissect" },
-  );
-  assert.deepEqual(Object.keys(dissectMixed.categories), ["ownership", "modularity"]);
-  assert.equal(dissectMixed.categories.ownership.rating, 1);
-  assert.equal(dissectMixed.categories.modularity.rating, 2);
-  assert.equal(dissectMixed.rating, 2);
-  assert.equal(dissectMixed.totals_by_severity.P1, 2);
-
-  // Audit mode scores only code-health categories and maps legacy over-engineering -> simplicity
-  const auditMixed = computeScore(
-    [
-      { severity: "P0", category: "ownership" },
-      { severity: "P1", category: "correctness" },
-      { severity: "P1", category: "duplication" },
-      { severity: "P2", category: "over-engineering" },
-      { severity: "P0", category: "correctness", status: "fixed" },
-    ],
-    { mode: "audit" },
-  );
-  assert.deepEqual(Object.keys(auditMixed.categories), [
-    "correctness",
-    "duplication",
-    "simplicity",
-    "maintainability",
+  // Even-count median rounds down conservatively; legacy over-engineering maps to simplicity; fixed findings ignored
+  const mixed = computeScore([
+    { severity: "P0", category: "ownership" },
+    { severity: "P1", category: "ownership" },
+    { severity: "P1", category: "modularity" },
+    { severity: "P2", category: "modularity" },
+    { severity: "P1", category: "correctness" },
+    { severity: "P1", category: "duplication" },
+    { severity: "P2", category: "over-engineering" },
+    { severity: "P0", category: "correctness", status: "fixed" },
   ]);
-  assert.equal(auditMixed.categories.correctness.rating, 2);
-  assert.equal(auditMixed.categories.duplication.rating, 2);
-  assert.equal(auditMixed.categories.simplicity.rating, 3);
-  assert.equal(auditMixed.categories.maintainability.rating, 4);
-  assert.equal(auditMixed.rating, 2);
-  assert.equal(auditMixed.totals_by_severity.P0, 0);
+  assert.equal(mixed.categories.ownership.rating, 1);
+  assert.equal(mixed.categories.modularity.rating, 2);
+  assert.equal(mixed.categories.correctness.rating, 2);
+  assert.equal(mixed.categories.duplication.rating, 2);
+  assert.equal(mixed.categories.simplicity.rating, 3);
+  assert.equal(mixed.categories.maintainability.rating, 4);
+  assert.equal(mixed.rating, 2);
+  assert.equal(mixed.totals_by_severity.P0, 1);
+  assert.equal(mixed.totals_by_severity.P1, 4);
+  assert.equal(mixed.totals_by_severity.P2, 2);
 });
 
 test("runDiscover enumerates packages, module doc headers, tsconfig aliases, and entrypoints", () => {

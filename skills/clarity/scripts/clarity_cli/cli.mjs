@@ -315,7 +315,7 @@ function cmdVerify() {
 }
 
 function cmdScore(argv) {
-  const { flags } = parseFlags(argv, new Set(["json", "mode", "component"]));
+  const { flags } = parseFlags(argv, new Set(["json", "component"]));
   let items;
   if (flags.json) {
     const rawText = flags.json === "-" ? fs.readFileSync(0, "utf8") : fs.readFileSync(flags.json, "utf8");
@@ -325,7 +325,7 @@ function cmdScore(argv) {
     const cfg = loadBoundaries();
     items = listFindings(cfg.repoRoot, { status: "open", component: flags.component || null });
   }
-  const scored = computeScore(items, { mode: flags.mode || "review" });
+  const scored = computeScore(items);
   printJson(scored);
   return 0;
 }

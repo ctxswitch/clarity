@@ -1,6 +1,6 @@
 # Clarity Waive
 
-Record an intentional, user-confirmed architectural exception in `.clarity/boundaries.json` so future `clarity check`, `clarity review`, `clarity audit`, and `clarity dissect` runs stop re-flagging it.
+Record an intentional, user-confirmed architectural exception in `.clarity/boundaries.json` so future `clarity check`, `clarity review`, and `clarity audit` runs stop re-flagging it.
 
 ## When a waiver is appropriate
 

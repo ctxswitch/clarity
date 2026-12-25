@@ -42,22 +42,21 @@ Once Clarity is installed and your coding agent is reloaded, map your component 
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
-/clarity dissect                # Analyze structure: ownership boundaries, dependency cycles & module splits
-/clarity audit                  # Scan code health: correctness bugs, duplication, simplicity & maintainability
+/clarity audit                  # Audit existing code: ownership, cycles, modularity, bugs, duplication & simplicity
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
-/clarity review                 # Catch both structural and code-health regressions in your current diff
+/clarity review                 # Catch structural and code-health regressions in your current diff
 ```
 
 ## What Clarity Evaluates
 
-Clarity separates **structure** (`dissect`) from **code health** (`audit`), and checks both on branch changes (`review`), across six orthogonal categories:
+Clarity evaluates **existing code** with `audit` and **branch changes** with `review` across six orthogonal categories:
 
-**Structure (`dissect`, `review`):**
+**Structure:**
 1. **Ownership & Boundaries (`ownership`)** — Enforces what each component owns and must stay blind to, forbidden cross-layer imports, named architectural rules, and single-writer state ownership.
 2. **Modularity & Coupling (`modularity`)** — Surfaces component dependency cycles, mixed-concern monoliths, flat-folder layer mismatches, circular sibling splits, scattered type implementations, and standalone re-export files.
 
-**Code Health (`audit`, `review`):**
+**Code Health:**
 3. **Correctness & Reliability (`correctness`)** — Flags logic and parser edge-case bugs, uncaught async rejections, silent error swallowing, and broken invariants.
 4. **Duplication (`duplication`)** — Identifies copy-pasted validation, parsing, path resolution, and control flow drifting across two or more callers.
 5. **Simplicity (`simplicity`)** — Removes speculative abstractions, single-caller wrappers, inline pass-through re-exports, dead weight, wasted hot-path work, and deeply nested control flow.
@@ -89,9 +88,8 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 | | `sync` | Update component boundaries for new, renamed, or reorganized modules while preserving rules and waivers |
 | | `doctor` | Diagnose and repair dead paths, broken rules, unused waivers, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health regressions between changes |
-| | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity, and human maintainability |
-| | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency cycles, layer alignment, and module splits |
+| **Evaluate** | `review [diff]` | Isolated diff check catching structural and code-health regressions between changes |
+| | `audit [target]` | Isolated full audit of existing code: ownership boundaries, cycles, modularity, bugs, duplication, simplicity, and maintainability |
 | | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `split [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and standalone re-export files into cohesive files |

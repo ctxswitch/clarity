@@ -1,5 +1,5 @@
 /**
- * Deterministic 1-4 median rating calculation from P0-P3 findings.
+ * Deterministic 1-4 median rating calculation from P0-P3 findings across all 6 categories.
  *
  * Scale (4 = best, 1 = worst):
  *   P0 -> 1 (critical boundary break, cycle, or data-integrity/correctness bug)
@@ -28,13 +28,6 @@ export function normalizeCategory(raw) {
   return LEGACY_CATEGORY_MAP[key] || key;
 }
 
-export function categoriesForMode(mode) {
-  const m = String(mode || "review").toLowerCase();
-  if (m === "dissect") return STRUCTURE_CATEGORIES;
-  if (m === "audit") return HEALTH_CATEGORIES;
-  return ALL_CATEGORIES;
-}
-
 export function medianRating(severities) {
   if (!severities || severities.length === 0) return 4;
   const values = severities
@@ -45,25 +38,21 @@ export function medianRating(severities) {
   return Math.floor((values[mid - 1] + values[mid]) / 2);
 }
 
-export function computeScore(findings, { mode = "review" } = {}) {
-  const normalizedMode = String(mode || "review").toLowerCase();
-  const activeCategories = categoriesForMode(normalizedMode);
-  const activeSet = new Set(activeCategories);
-
+export function computeScore(findings) {
   const countsByCategory = {};
   const severitiesByCategory = {};
-  for (const cat of activeCategories) {
+  for (const cat of ALL_CATEGORIES) {
     countsByCategory[cat] = { P0: 0, P1: 0, P2: 0, P3: 0 };
     severitiesByCategory[cat] = [];
   }
 
   const totalsBySeverity = { P0: 0, P1: 0, P2: 0, P3: 0 };
-  const allActiveSeverities = [];
+  const allSeverities = [];
 
   for (const f of findings || []) {
     if (f.status && f.status !== "open") continue;
-    const cat = normalizeCategory(f.category);
-    if (!activeSet.has(cat)) continue;
+    const norm = normalizeCategory(f.category);
+    const cat = norm in countsByCategory ? norm : "maintainability";
 
     const rawSev = String(f.severity || "P2").toUpperCase();
     const sev = rawSev in SEVERITY_RATING ? rawSev : "P2";
@@ -71,11 +60,11 @@ export function computeScore(findings, { mode = "review" } = {}) {
     countsByCategory[cat][sev] += 1;
     severitiesByCategory[cat].push(sev);
     totalsBySeverity[sev] += 1;
-    allActiveSeverities.push(sev);
+    allSeverities.push(sev);
   }
 
   const categories = {};
-  for (const cat of activeCategories) {
+  for (const cat of ALL_CATEGORIES) {
     categories[cat] = {
       rating: medianRating(severitiesByCategory[cat]),
       max: 4,
@@ -84,8 +73,7 @@ export function computeScore(findings, { mode = "review" } = {}) {
   }
 
   return {
-    mode: normalizedMode,
-    rating: medianRating(allActiveSeverities),
+    rating: medianRating(allSeverities),
     max: 4,
     totals_by_severity: totalsBySeverity,
     categories,
