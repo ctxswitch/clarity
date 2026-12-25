@@ -1,33 +1,36 @@
 # Clarity Decouple
 
-Decompose mixed-concern modules along real responsibility seams and relocate misplaced code to its rightful owner—breaking boundary leaks, cycles, and oversized monoliths while preserving exact external behavior.
+Separate mixed concerns and restore clean component boundaries: split mixed-concern monoliths, move misplaced code and split writers back to their single owner, break component dependency cycles, and align flat directories to declared layers—while preserving exact external behavior.
+
+*(Boundary fence: `decouple` owns **structural separation and ownership placement**. To merge over-split sibling files or sibling cycles, use [defrag.md](defrag.md); to consolidate duplicated logic with no ownership leak, use [extract.md](extract.md); to delete unnecessary wrappers or flatten control flow, use [simplify.md](simplify.md); to improve naming, signatures, comments, or error context, use [polish.md](polish.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, open ledger, and baseline
 
 1. Read [anti-patterns.md](anti-patterns.md) immediately before touching any code.
 2. Read `.clarity/boundaries.json` (component `owns`, `must_not_know`, `forbid_imports`, named `rules`).
-3. Capture baseline metrics and check open `ownership` / `maintainability` findings in scope as priority inputs:
+3. Capture baseline metrics and check open `ownership` / `modularity` findings in scope as priority inputs:
 
 ```bash
 <skill-dir>/scripts/clarity check <target> --graph --json
 <skill-dir>/scripts/clarity ledger list --status open --json
 ```
 
-## Step 2: Identify real seams (anti-fragmentation gate)
+## Step 2: Identify real boundaries (anti-fragmentation gate)
 
 Read the target files and their real callers/callees. Apply the **Owner Test** and **Change-Impact Trace**:
 
-- **Cross-component leak or cycle:** Identify the exact functions, types, or state living in the wrong component (follow who actually calls/mutates them) and determine the single clean move or dependency inversion that restores the boundary and breaks the cycle.
-- **Mixed-concern monolith:** Partition the file into genuinely distinct responsibilities with minimal cross-talk (e.g., transport/router vs. daemon lifecycle; core data structure vs. GC/relocation; coordination vs. background worker).
+- **Cross-component leak, split writer, or cycle:** Identify the exact functions, types, or state writes living in the wrong component (follow who actually owns the state/invariant) and determine the single clean move or dependency inversion that restores one authoritative owner and breaks the cycle.
+- **Mixed-concern monolith:** Partition the file into genuinely distinct responsibilities with minimal cross-talk (e.g., transport/router vs. daemon lifecycle; pure graph projection vs. DOM rendering; coordination vs. background worker).
+- **Flat-folder layer mismatch:** Group files belonging to distinct declared components into layer-aligned subdirectories so folder layout reflects the real architecture and replaces brittle per-file config globs.
 
-**Anti-fragmentation & human reading-flow gate:** Do **not** split a genuinely cohesive, single-purpose file (such as a tight wire codec, static table, or linear workflow) purely for size convention. Only split when concerns are genuinely distinct and splitting makes the human top-to-bottom reading path *clearer*—never choppier. If the file is cohesive as-is, say so and stop.
+**Anti-fragmentation & human reading-flow gate:** Do **not** split a genuinely cohesive, single-purpose file (such as a tight wire codec, static table, or linear workflow) purely for size convention. Only split when concerns are genuinely distinct and splitting makes the human top-to-bottom reading path *clearer*—never choppier. If the file or folder is cohesive as-is, make **zero edits**, skip Steps 3–5, and report why.
 
 ## Step 3: Plan placement and verify DAG direction
 
-Before editing, map each moved/split unit:
+Before editing, map each moved or split unit:
 - **Destination & owner:** exact file/submodule path (or target component for cross-component moves).
 - **Dependency direction:** verify the resulting imports form a clean **DAG** (no cycle between parent and newly split children; zero `forbid_imports` or `must_not_know` violations).
-- **API stability:** keep external/crate-level entrypoints stable (e.g., re-exporting from `mod.rs` when splitting internally) unless the finding specifically targets an internal leak. Confirm with the user first only if the move breaks a published external API or introduces a new component in `.clarity/boundaries.json`.
+- **API stability:** keep external/crate-level entrypoints stable (e.g., re-exporting from `mod.rs` when splitting internally) unless the finding specifically targets an internal leak. Confirm with the user first only if the move breaks a published external API or changes component definitions in `.clarity/boundaries.json`.
 
 ## Step 4: Move, rewire callers, and preserve behavior
 
@@ -47,7 +50,7 @@ Emit a brief progress note, then run:
 Confirm zero new `forbid_imports` violations or cycles, cleared target boundary/coupling issues, and all verification commands passing. Close any resolved findings in `.clarity/ledger.json` via `clarity ledger update <ID> --status fixed --note "..."`.
 
 Report concisely:
-- **Seams decoupled / modules split** (clickable links to old & new locations)
+- **Modules decoupled / code relocated** (clickable links to old & new locations)
 - **Dependency & structure delta** (cycles/leaks cleared, before → after file layout)
 - **Verification**: `clarity check` + `clarity verify` results
 

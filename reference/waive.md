@@ -5,7 +5,7 @@ Record an intentional, user-confirmed architectural exception in `.clarity/bound
 ## When a waiver is appropriate
 
 - The user explicitly confirmed a deliberate trade-off (e.g., tolerating a temporary cross-boundary edge until a planned migration, or keeping a deliberate exception to a named rule).
-- A concrete external constraint prevents the ideal seam right now.
+- A concrete external constraint prevents the ideal boundary right now.
 
 Never add a waiver on your own to bypass a real `P0`/`P1` finding or silence a failing check.
 

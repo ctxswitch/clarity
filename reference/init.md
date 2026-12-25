@@ -68,6 +68,6 @@ Run:
 
 **Coverage & rule-consistency gate:**
 - Confirm `doctor` reports zero `dead_component_glob`, zero `unknown_rule_component`, and zero unexpected `unowned_files` (every non-test source directory is either owned by a component or intentionally in `ignore_paths`).
-- Cross-check every user-confirmed named `rules[].statement` against `forbid_imports`: prose and machine rules must express the **same user-confirmed contract** (do not write stricter prose than `forbid_imports`, and **never** silently weaken a user-confirmed rule just because existing code currently violates it—existing violations are real audit/fix backlog, not config errors).
+- Cross-check every user-confirmed named `rules[].statement` against `forbid_imports`: prose and machine rules must express the **same user-confirmed contract** (do not write stricter prose than `forbid_imports`, and **never** silently weaken a user-confirmed rule just because existing code currently violates it—existing violations are real backlog items, not config errors).
 
 Summarize the components registered, named rules active, and baseline audit counts, and note that both `.clarity/boundaries.json` and `.clarity/ledger.json` are ready to commit.

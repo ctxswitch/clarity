@@ -7,15 +7,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeRelPath, updateBoundariesConfig, writeJsonAtomic } from "./config.mjs";
 
-const VALID_SEVERITIES = new Set(["P0", "P1", "P2"]);
+const VALID_SEVERITIES = new Set(["P0", "P1", "P2", "P3"]);
 const VALID_STATUSES = new Set(["open", "fixed", "waived", "wontfix"]);
 const VALID_CATEGORIES = new Set([
   "ownership",
-  "over-engineering",
+  "modularity",
+  "correctness",
   "duplication",
   "simplicity",
   "maintainability",
 ]);
+const LEGACY_CATEGORY_ALIASES = {
+  "over-engineering": "simplicity",
+};
 
 function utcNowIso() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -99,11 +103,12 @@ export function addFindings(repoRoot, items) {
   for (const item of items) {
     const severity = String(item.severity || "P1").toUpperCase();
     if (!VALID_SEVERITIES.has(severity)) {
-      throw new Error(`Invalid severity '${severity}'; expected one of P0, P1, P2`);
+      throw new Error(`Invalid severity '${severity}'; expected one of P0, P1, P2, P3`);
     }
-    const category = String(item.category || "maintainability").toLowerCase();
+    const rawCategory = String(item.category || "maintainability").toLowerCase();
+    const category = LEGACY_CATEGORY_ALIASES[rawCategory] || rawCategory;
     if (!VALID_CATEGORIES.has(category)) {
-      throw new Error(`Invalid category '${category}'`);
+      throw new Error(`Invalid category '${rawCategory}'`);
     }
     const title = String(item.title || "").trim();
     if (!title) throw new Error("Finding requires a non-empty 'title'");
@@ -199,7 +204,7 @@ export function listFindings(repoRoot, { status = "open", component = null, file
 
 export function summarizeOpen(repoRoot) {
   const openItems = listFindings(repoRoot, { status: "open" });
-  const bySeverity = { P0: 0, P1: 0, P2: 0 };
+  const bySeverity = { P0: 0, P1: 0, P2: 0, P3: 0 };
   let stale = 0;
   for (const f of openItems) {
     if (f.severity in bySeverity) bySeverity[f.severity] += 1;

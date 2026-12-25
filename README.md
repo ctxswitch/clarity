@@ -4,7 +4,7 @@
 
 [Website & Docs](https://ctxswitch.github.io/clarity/) · [Walkthrough: Clarity on Clarity](https://ctxswitch.github.io/clarity/example/) · [Agent Installation Guide](https://ctxswitch.github.io/clarity/install/)
 
-Clarity helps teams define and enforce component boundaries, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill with multi-harness boundary hooks and an interactive architecture viewer.
+Clarity helps teams define and enforce component boundaries, catch correctness bugs, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill with multi-harness boundary hooks and an interactive architecture viewer.
 
 ## Install
 
@@ -59,27 +59,31 @@ After installing and reloading your coding agent, initialize Clarity in your pro
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
-/clarity audit                  # Scan code health: duplication, over-engineering, simplicity & maintainability
 /clarity dissect                # Analyze structure: ownership boundaries, dependency cycles & module splits
+/clarity audit                  # Scan code health: correctness bugs, duplication, simplicity & maintainability
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
-/clarity blueprint <feature>    # Agree on ownership and seams before writing code
-/clarity review                 # Catch both code-health and structural regressions in your current diff
+/clarity blueprint <feature>    # Agree on ownership and boundaries before writing code
+/clarity review                 # Catch both structural and code-health regressions in your current diff
 ```
 
-## What Clarity Does
+## What Clarity Evaluates
 
-Clarity evaluates and improves codebases across five structural pillars, combining deterministic static analysis with structured reviews:
+Clarity separates **structure** (`dissect`) from **code health** (`audit`), and checks both on branch changes (`review`), across six orthogonal categories:
 
-1. **Ownership & Boundaries** — Establishes what each component owns and what it must stay blind to, enforces forbidden cross-layer imports and named architectural rules, and detects dependency cycles.
-2. **Over-Engineering & Fragmentation** — Surfaces speculative abstractions, pass-through wrappers, circular sibling file splits, scattered type implementations, and re-export stubs so code stays direct and cohesive.
-3. **Duplication** — Identifies duplicated business logic, validation, and control flow that risks silent drift and consolidates it into clean, well-owned shared seams.
-4. **Algorithmic & Structural Simplicity** — Simplifies nested control flow, boolean-flag state explosions, unnecessary round-trips, and mixed-concern modules while preserving exact behavior.
-5. **Human Maintainability** — Reviews for cognitive load, honest names and types, clear happy paths, accurate comments verified against code, and actionable error context.
+**Structure (`dissect`, `review`):**
+1. **Ownership & Boundaries (`ownership`)** — Enforces what each component owns and must stay blind to, forbidden cross-layer imports, named architectural rules, and single-writer state ownership.
+2. **Modularity & Coupling (`modularity`)** — Surfaces component dependency cycles, mixed-concern monoliths, flat-folder layer mismatches, circular sibling splits, scattered type implementations, and standalone re-export files.
+
+**Code Health (`audit`, `review`):**
+3. **Correctness & Reliability (`correctness`)** — Flags logic and parser edge-case bugs, uncaught async rejections, silent error swallowing, and broken invariants.
+4. **Duplication (`duplication`)** — Identifies copy-pasted validation, parsing, path resolution, and control flow drifting across two or more callers.
+5. **Simplicity (`simplicity`)** — Removes speculative abstractions, single-caller wrappers, inline pass-through re-exports, dead weight, wasted hot-path work, and deeply nested control flow.
+6. **Human Maintainability (`maintainability`)** — Reviews for cognitive load, honest names and typed signatures, clear happy paths, stale or false-truth comments verified against code, and actionable error context.
 
 ### Stateful Across Sessions
 
-Clarity tracks boundaries, named architectural rules, waivers, and open findings in `.clarity/` (managed for you by `init`, `doctor`, `review`, `dissect`, `fix`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, score findings deterministically across all five pillars (`/20`), flag stale findings automatically when files change, and output a prioritized, behavior-preserving sequence of remediation commands.
+Clarity tracks boundaries, named architectural rules, waivers, and open findings (`P0`–`P3`) in `.clarity/` (managed for you by `init`, `doctor`, `review`, `audit`, `dissect`, and `waive`, and safe to commit with your repo). Evaluations run in an isolated read-only subagent, compute a deterministic `1–4` median rating (`4` = best) alongside exact `P0`–`P3` counts (with no rigid pass/fail verdict—you decide what to address), flag stale findings automatically when files change, and output a prioritized action plan.
 
 ### Interactive Architecture Viewer
 
@@ -102,17 +106,16 @@ Clarity tracks boundaries, named architectural rules, waivers, and open findings
 | **Setup** | `init` | Discover repository structure, confirm boundaries, and initialize tracking |
 | | `doctor` | Detect dead paths, unused waivers, unowned modules, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Design** | `blueprint [feature]` | Produce a no-code Seam Blueprint defining ownership, abstractions, and dependencies before coding |
-| **Evaluate** | `review [diff]` | Isolated diff gate catching both code-health and structural regressions between changes |
-| | `audit [target]` | Overall code-health scan: duplication, over-engineering, simplicity, maintainability, and config health |
-| | `dissect [target]` | Structural & architectural teardown: ownership boundaries, seams, dependency cycles, and module splits |
+| **Design** | `blueprint [feature]` | Produce a no-code Architecture Blueprint defining ownership, abstractions, and dependencies before coding |
+| **Evaluate** | `review [diff]` | Isolated diff check catching both structural and code-health regressions between changes |
+| | `audit [target]` | Isolated code-health audit: correctness bugs, duplication, simplicity, and human maintainability |
+| | `dissect [target]` | Isolated structural teardown: ownership boundaries, dependency cycles, layer alignment, and module splits |
 | | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
-| **Act** | `fix [IDs \| all]` | Resolve open tracked findings with a behavior-preservation verification gate |
-| | `decouple [target]` | Split mixed-concern modules and move misplaced code to its rightful owner |
-| | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and micro-file stubs into cohesive files |
-| | `simplify [target]` | Strip unnecessary abstractions, wrappers, and dead weight while preserving exact behavior |
-| | `extract [target]` | Consolidate duplicated logic into one clean shared seam and migrate all callers |
-| | `polish [target]` | Improve naming, types, happy-path readability, comment accuracy, and error diagnosability |
+| **Act** | `decouple [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
+| | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and standalone re-export files into cohesive files |
+| | `simplify [target]` | Delete unnecessary abstractions, wrappers, inline re-exports, dead weight, and tangled control flow |
+| | `extract [target]` | Consolidate duplicated logic across 2+ callers into one shared helper and migrate all callers |
+| | `polish [target]` | Improve naming, typed signatures, happy-path readability, comment accuracy, and error diagnosability |
 | | `waive <ID> "<reason>"` | Record a scoped, user-confirmed exception |
 
 ## Supported Languages

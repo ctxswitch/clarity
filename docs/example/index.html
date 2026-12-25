@@ -84,9 +84,9 @@
             </thead>
             <tbody>
               <tr>
-                <td>Review verdict</td>
-                <td><span class="ex-pill ex-pill-danger">blocking</span></td>
-                <td><span class="ex-pill ex-pill-ok">clean</span></td>
+                <td>Clarity rating (1–4, 4 best)</td>
+                <td><span class="ex-pill ex-pill-warn">2/4</span> (<code>dissect 2/4</code> · <code>audit 2/4</code>)</td>
+                <td><span class="ex-pill ex-pill-ok">4/4</span> (all 6 categories)</td>
               </tr>
               <tr>
                 <td>Open findings</td>
@@ -233,32 +233,32 @@ Local viewer ready -&gt; 7 components · 23 files · 256 symbols · 309 call edg
           <div class="ex-terminal" aria-label="Agent session output for clarity dissect">
             <div class="ex-terminal-bar">
               <span class="ex-terminal-title">Pass 1 · /clarity dissect (structure &amp; boundaries)</span>
-              <span class="ex-pill ex-pill-danger">blocking · 4 findings</span>
+              <span class="ex-pill ex-pill-warn">Rating: 2/4 · 4 findings</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity dissect
 
-Verdict: blocking | 1 P0, 2 P1, 1 P2
+Rating: 2/4 (ownership: 1/4 · modularity: 2/4) | 1 P0, 2 P1, 1 P2
 
-  C1 [P0] hooks.mjs &amp; ledger.mjs write boundaries.json outside config.mjs
-  C2 [P1] CLI prompts, stdio &amp; signals leaked into hooks/ and viz/
-  C3 [P1] viewer/app.js mixes 6 responsibilities in one 1,655-line file
-  C8 [P2] 18 CLI files across 5 layers sit flat in scripts/clarity_cli/</pre>
+  C1 [P0] ownership   hooks.mjs &amp; ledger.mjs write boundaries.json outside config.mjs
+  C2 [P1] ownership   CLI prompts, stdio &amp; signals leaked into hooks/ and viz/
+  C3 [P1] modularity  viewer/app.js mixes 6 responsibilities in one 1,655-line file
+  C8 [P2] modularity  18 CLI files across 5 layers sit flat in scripts/clarity_cli/</pre>
           </div>
 
           <div class="ex-terminal" aria-label="Agent session output for clarity audit">
             <div class="ex-terminal-bar">
-              <span class="ex-terminal-title">Pass 2 · /clarity audit (overall code health)</span>
-              <span class="ex-pill ex-pill-warn">code health · 5 findings</span>
+              <span class="ex-terminal-title">Pass 2 · /clarity audit (code health)</span>
+              <span class="ex-pill ex-pill-warn">Rating: 2/4 · 5 findings</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity audit
 
-Health summary: 3 P1, 2 P2
+Rating: 2/4 (correctness: 2/4 · duplication: 2/4 · simplicity: 3/4 · maintainability: 4/4) | 3 P1, 2 P2
 
-  C4 [P1] 4 core helpers copy-pasted &amp; drifting across CLI modules
-  C5 [P1] Substring false positive in checker; doctor ignores tsconfig aliases
-  C6 [P1] Symbol parser ends bodies on opts = {} params (85+ edges dropped)
-  C7 [P2] Unnecessary re-exports in checker.mjs force indirect imports
-  C9 [P2] Synchronous main() lets async errors bypass top-level handling</pre>
+  C4 [P1] duplication 4 core helpers copy-pasted &amp; drifting across CLI modules
+  C5 [P1] correctness Substring false positive in checker; doctor ignores tsconfig aliases
+  C6 [P1] correctness Symbol parser ends bodies on opts = {} params (85+ edges dropped)
+  C7 [P2] simplicity  Unnecessary re-exports in checker.mjs force indirect imports
+  C9 [P2] correctness Synchronous main() lets async errors bypass top-level handling</pre>
           </div>
         </div>
 
@@ -270,7 +270,7 @@ Health summary: 3 P1, 2 P2
                 <th scope="col">Found by</th>
                 <th scope="col">Sev</th>
                 <th scope="col">Confirmed issue</th>
-                <th scope="col">Command used</th>
+                <th scope="col">How it was resolved</th>
               </tr>
             </thead>
             <tbody>
@@ -279,7 +279,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill ex-pill-danger">P0</span></td>
                 <td><code>hooks.mjs</code> and <code>ledger.mjs</code> wrote directly to <code>.clarity/boundaries.json</code> instead of going through <code>config.mjs</code>.</td>
-                <td><code>/clarity extract</code></td>
+                <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C2</code></td>
@@ -300,7 +300,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>dissect</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td>All 18 CLI files across five layers lived flat in <code>scripts/clarity_cli/</code>, forcing per-file config entries and triggering a sibling-coupling warning.</td>
-                <td><code>/clarity fix</code></td>
+                <td><code>/clarity decouple</code></td>
               </tr>
               <tr>
                 <td><code>C4</code></td>
@@ -314,14 +314,14 @@ Health summary: 3 P1, 2 P2
                 <td><code>audit</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td>Forbidden-import checks could false-positive when a package name contained a component name as a substring, and <code>doctor.mjs</code> ignored <code>tsconfig.json</code> path aliases.</td>
-                <td><code>/clarity fix</code></td>
+                <td>Bug fix + regression test</td>
               </tr>
               <tr>
                 <td><code>C6</code></td>
                 <td><code>audit</code></td>
                 <td><span class="ex-pill ex-pill-warn">P1</span></td>
                 <td>The symbol parser ended JS/TS function bodies early whenever a parameter list contained <code>{}</code> (such as <code>opts = {}</code>), dropping more than 85 call-graph edges.</td>
-                <td><code>/clarity fix</code></td>
+                <td>Bug fix + regression test</td>
               </tr>
               <tr>
                 <td><code>C7</code></td>
@@ -335,7 +335,7 @@ Health summary: 3 P1, 2 P2
                 <td><code>audit</code></td>
                 <td><span class="ex-pill">P2</span></td>
                 <td><code>main()</code> in <code>cli.mjs</code> was synchronous, so rejected promises from async commands bypassed top-level error handling and crashed with raw stack traces.</td>
-                <td><code>/clarity fix</code></td>
+                <td>Bug fix + regression test</td>
               </tr>
             </tbody>
           </table>
@@ -352,12 +352,11 @@ Health summary: 3 P1, 2 P2
           <div>
             <h2 class="section-title">3. Fix correctness bugs and consolidate duplicated helpers</h2>
             <p class="section-sub">
-              Next, we extracted the single <code>.clarity/boundaries.json</code> writer into <code>config.mjs</code> (<code>C1</code>), merged the four duplicated analysis helpers into single owners (<code>C4</code>), fixed the three correctness bugs (<code>C5</code>, <code>C6</code>, <code>C9</code>), and removed the unnecessary re-exports in <code>checker.mjs</code> (<code>C7</code>). The architecture viewer helped surface <code>C6</code> directly: opening <code>runCheck()</code> showed an isolated box with zero callers or callees because the parser saw <code>opts = {}</code> in the function signature and ended the body on line 1.
+              Starting with the code-health findings from <code>audit</code>, we fixed the three tracked correctness bugs with regression tests (<code>C5</code>, <code>C6</code>, <code>C9</code>), merged the four duplicated analysis helpers into single owners with <code>/clarity extract</code> (<code>C4</code>), and removed the unnecessary pass-through re-exports in <code>checker.mjs</code> with <code>/clarity simplify</code> (<code>C7</code>). The architecture viewer helped surface <code>C6</code> directly: opening <code>runCheck()</code> showed an isolated box with zero callers or callees because the parser saw <code>opts = {}</code> in the function signature and ended the body on line 1.
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity fix C5 C6 C9</code>
-            <code>/clarity extract C1 C4</code>
+            <code>/clarity extract C4</code>
             <code>/clarity simplify C7</code>
           </div>
         </div>
@@ -431,13 +430,13 @@ Health summary: 3 P1, 2 P2
       <div class="container">
         <div class="ex-stage-head">
           <div>
-            <h2 class="section-title">4. Decouple CLI wiring and split the 1,655-line viewer</h2>
+            <h2 class="section-title">4. Decouple ownership leaks and split the 1,655-line viewer</h2>
             <p class="section-sub">
-              With the bugs and duplicates cleared, we tackled the two structural decoupling findings. First, we moved interactive prompts, stdin/stdout handling, and shutdown signals out of <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code> back into <code>cli.mjs</code> (<code>C2</code>). Then we split <code>viewer/app.js</code> (<code>C3</code>)—which had grown to 1,655 lines mixing six jobs in one DOM-bound file—into <code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node), <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights), and an 884-line controller in <code>viewer/app.js</code>, and corrected the stale <code>ledger.jsonl</code> reference in <code>viewer/index.html</code>.
+              Next, we worked through the structural findings from <code>dissect</code>. First, we moved direct <code>.clarity/boundaries.json</code> writes out of <code>hooks.mjs</code> and <code>ledger.mjs</code> into a single writer in <code>config.mjs</code> (<code>C1</code>), and moved interactive prompts, stdin/stdout handling, and shutdown signals out of <code>install.mjs</code>, <code>hook_run.mjs</code>, and <code>viz_server.mjs</code> back into <code>cli.mjs</code> (<code>C2</code>). Then we split <code>viewer/app.js</code> (<code>C3</code>)—which had grown to 1,655 lines mixing six jobs in one DOM-bound file—into <code>viewer/graph_model.js</code> (408 lines, now unit-tested in Node), <code>viewer/renderer.js</code> (371 lines for SVG drawing and highlights), and an 884-line controller in <code>viewer/app.js</code>, and corrected the stale <code>ledger.jsonl</code> reference in <code>viewer/index.html</code>.
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity decouple C2</code>
+            <code>/clarity decouple C1 C2</code>
             <code>/clarity decouple viewer/app.js</code>
             <code>/clarity polish viewer/index.html</code>
           </div>
@@ -514,11 +513,11 @@ Health summary: 3 P1, 2 P2
           <div>
             <h2 class="section-title">5. Match directories to layers and re-verify</h2>
             <p class="section-sub">
-              Finally, we moved the CLI files into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> subdirectories while keeping <code>cli.mjs</code> at the root. That aligned the folder structure with the five architectural layers, replaced 18 individual file paths in config with 4 directory globs, and cleared the last coupling warning. Running <code>/clarity doctor</code>, <code>/clarity dissect</code>, and the test suite confirmed all nine findings were resolved without breaking existing behavior.
+              Finally, we used <code>/clarity decouple</code> on <code>C8</code> to move the CLI files into <code>core/</code>, <code>analysis/</code>, <code>viz/</code>, and <code>hooks/</code> subdirectories while keeping <code>cli.mjs</code> at the root. That aligned the folder structure with the five architectural layers, replaced 18 individual file paths in config with 4 directory globs, and cleared the last coupling warning. Re-running <code>/clarity doctor</code>, <code>/clarity dissect</code>, <code>/clarity audit</code>, and the test suite confirmed all nine findings were resolved at <code>4/4</code> without breaking existing behavior.
             </p>
           </div>
           <div class="ex-cmd-stack">
-            <code>/clarity fix C8</code>
+            <code>/clarity decouple scripts/clarity_cli</code>
             <code>/clarity doctor</code>
             <code>/clarity dissect</code>
           </div>
@@ -541,16 +540,18 @@ Health summary: 3 P1, 2 P2
 
           <div class="ex-terminal" aria-label="Final agent verification session">
             <div class="ex-terminal-bar">
-              <span class="ex-terminal-title">Agent session · /clarity doctor &amp; /clarity dissect</span>
-              <span class="ex-pill ex-pill-ok">clean · 12/12 tests</span>
+              <span class="ex-terminal-title">Agent session · /clarity doctor, dissect &amp; audit</span>
+              <span class="ex-pill ex-pill-ok">Rating: 4/4 · 12/12 tests</span>
             </div>
             <pre class="ex-terminal-body">&gt; /clarity doctor
 Healthy: 7 components · 0 waivers · 0 unowned files · 0 open findings.
 
 &gt; /clarity dissect
-Verdict: clean | Open findings: 0 | Method: fresh sub-agent
-
+Rating: 4/4 (ownership: 4/4 · modularity: 4/4) | 0 open findings
 Boundaries: 0 violations · 0 cycles · 0 fragmentation signals
+
+&gt; /clarity audit
+Rating: 4/4 (correctness · duplication · simplicity · maintainability)
 Verification: 12/12 tests passed.</pre>
           </div>
         </div>
@@ -562,7 +563,7 @@ Verification: 12/12 tests passed.</pre>
           </div>
           <div class="ex-cta-actions">
             <a class="btn-solid" href="../install/">Install Clarity →</a>
-            <a class="btn-ghost" href="../#commands">Browse all 15 commands</a>
+            <a class="btn-ghost" href="../#commands">Browse all 14 commands</a>
           </div>
         </div>
       </div>
@@ -595,6 +596,6 @@ Verification: 12/12 tests passed.</pre>
     </div>
   </div>
 
-  <script src="../app.js?v=20261224c" defer></script>
+  <script src="../app.js?v=20261224d" defer></script>
 </body>
 </html>

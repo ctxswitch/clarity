@@ -1,6 +1,6 @@
 {
   "name": "@ctxswitch/clarity",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A stateful code health and structure toolkit for engineers and AI coding agents",
   "license": "MIT",
   "type": "module",

@@ -97,7 +97,9 @@ function cmdContext(argv) {
     }
   }
   const s = openSummary.by_severity;
-  console.log(`OPEN_LEDGER: ${openSummary.total} (P0:${s.P0} P1:${s.P1} P2:${s.P2}, stale:${openSummary.stale})`);
+  console.log(
+    `OPEN_LEDGER: ${openSummary.total} (P0:${s.P0} P1:${s.P1} P2:${s.P2} P3:${s.P3}, stale:${openSummary.stale})`,
+  );
   console.log(`DIFF_FILES: ${changed.length} changed vs ${cfg.baseBranch}`);
   return 0;
 }
@@ -325,7 +327,7 @@ function cmdScore(argv) {
     const cfg = loadBoundaries();
     items = listFindings(cfg.repoRoot, { status: "open", component: flags.component || null });
   }
-  const scored = computeScore(items, { mode: flags.mode || "dissect" });
+  const scored = computeScore(items, { mode: flags.mode || "review" });
   printJson(scored);
   return 0;
 }

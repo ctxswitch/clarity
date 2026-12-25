@@ -59,7 +59,7 @@ function formatViolationMessage(violations, scopeLabel) {
   return (
     `Clarity boundary violation (${scopeLabel}):\n` +
     `${lines.join("\n")}${extra}\n` +
-    `Fix the import seam before building on top of it (or use /clarity waive if intentional).`
+    `Fix the forbidden import before building on top of it (or use /clarity waive if intentional).`
   );
 }
 

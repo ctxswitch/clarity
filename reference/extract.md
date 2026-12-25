@@ -1,8 +1,8 @@
 # Clarity Extract
 
-Identify genuinely duplicated logic or recurring shared patterns, extract them into one clean, well-owned shared seam, migrate every caller, delete the dead copies, and verify exact behavior preservation.
+Consolidate genuinely duplicated logic across 2+ callers into one clean, well-owned shared helper, migrate every caller, delete the dead copies, and verify exact behavior preservation.
 
-`extract` targets reusable shared seams (cross-file patterns or 3+ cohesive intra-file blocks). Single-file cleanup belongs to [simplify.md](simplify.md).
+*(Boundary fence: `extract` owns **deduplicating repeated logic** where no cross-component ownership leak exists. If two modules are both mutating state owned by a third component—a split writer or ownership violation—use [decouple.md](decouple.md) to restore single ownership. For single-file cleanup or deleting wrappers, use [simplify.md](simplify.md).)*
 
 ## Step 1: Load anti-patterns, boundaries, and open ledger
 
@@ -19,7 +19,7 @@ Identify genuinely duplicated logic or recurring shared patterns, extract them i
 
 Search the target area (and sibling modules) for all instances of the repeated logic. A candidate MUST pass **all five gates**:
 
-1. **Sufficient caller count:** At least **2 callers** when the duplicated logic is non-trivial and lockstep drift causes bugs (e.g., 2+ files or 2 diverging parsing/validation entry paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
+1. **Sufficient caller count:** At least **2 callers** when the duplicated logic is non-trivial and divergence causes bugs (e.g., 2+ files or 2 diverging parsing/validation/path-resolution paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
 2. **Same domain intent:** The copies enforce the *same concept/invariant*, not unrelated flows that merely look syntactically similar right now. (Extracting coincidental similarity couples independent axes and creates flag-bloated helpers.)
 3. **Substantive invariant (anti-stdlib-wrapper):** The repeated logic must carry real behavior or an invariant worth owning—never extract 1-line stdlib predicates (e.g., `s.contains('\0')`) or thin struct-wiring wrappers that fail the Deletion Test.
 4. **Clear owner exists:** You can name the exact owning component/module—**never** dump domain logic into a generic `utils/`, `helpers/`, or `common/` grab-bag.
@@ -27,15 +27,15 @@ Search the target area (and sibling modules) for all instances of the repeated l
 
 **Early refusal path:** If no candidate passes all 5 gates, make **zero file edits**, skip Steps 3–5 (`clarity verify` is not needed), and report concisely which candidates were evaluated and which gate each failed.
 
-## Step 3: Design the minimal seam
+## Step 3: Design the minimal shared helper
 
 - Expose the smallest, clearest API serving today's real callers—no speculative config flags, unused trait hooks, or overly generic type parameters.
-- Co-locate the extracted seam with its true owner—never divert it into a generic `utils/` grab-bag. Ask the user first only if a brand-new shared crate/module or cross-component boundary change is required.
+- Co-locate the extracted helper with its true owner—never divert it into a generic `utils/` grab-bag. Ask the user first only if a brand-new shared crate/module or cross-component boundary change is required.
 - List every caller to migrate and every subtle site-specific guard/edge-case difference—preserve observable site-specific guards before delegating rather than silently flipping error contracts.
 
 ## Step 4: Extract, migrate, and delete
 
-1. Implement the shared primitive cleanly; add focused pure unit tests for pure seams (or verify existing integration-test coverage for DB/I/O-bound helpers rather than writing unit tests that spin up external databases).
+1. Implement the shared helper cleanly; add focused pure unit tests for pure logic (or verify existing integration-test coverage for DB/I/O-bound helpers rather than writing unit tests that spin up external databases).
 2. Migrate **every** identified caller in one cohesive pass (never leave half the callers on the old copy).
 3. Delete all replaced copies and dead helpers immediately.
 4. If a new shared component or `module_prefixes` entry was introduced, update `.clarity/boundaries.json`.
@@ -49,9 +49,9 @@ Emit a brief progress note, then run:
 <skill-dir>/scripts/clarity verify
 ```
 
-Confirm zero new boundary violations or cycles and all tests passing. Close any matching duplication findings in `.clarity/ledger.json` via `clarity ledger update <ID> --status fixed --note "..."`.
+Confirm zero new boundary violations or cycles and all tests passing. Close any matching `duplication` findings in `.clarity/ledger.json` via `clarity ledger update <ID> --status fixed --note "..."`.
 
 Report concisely:
-- Extracted seam location & owner (clickable link)
+- Extracted helper location & owner (clickable link)
 - Callers migrated, dead copies deleted, and net non-test LOC delta
 - Verification results (`clarity check` + `clarity verify`)

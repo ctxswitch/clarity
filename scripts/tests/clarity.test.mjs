@@ -371,48 +371,64 @@ test("boundary violations, dependency graph cycles, ledger staleness, waivers, a
   });
 });
 
-test("computeScore deterministically derives pillar scores and verdicts", () => {
+test("computeScore deterministically derives 1-4 median ratings per mode without verdicts", () => {
   const clean = computeScore([]);
-  assert.equal(clean.verdict, "clean");
-  assert.equal(clean.total, 20);
+  assert.equal(clean.rating, 4);
+  assert.equal(clean.max, 4);
+  assert.equal("verdict" in clean, false);
+  assert.equal(clean.categories.ownership.rating, 4);
+  assert.equal(clean.categories.correctness.rating, 4);
+
+  const p3Only = computeScore([{ severity: "P3", category: "maintainability" }]);
+  assert.equal(p3Only.rating, 4);
+  assert.equal(p3Only.categories.maintainability.rating, 4);
+  assert.equal(p3Only.totals_by_severity.P3, 1);
 
   const p2Only = computeScore([{ severity: "P2", category: "ownership" }]);
-  assert.equal(p2Only.verdict, "clean");
-  assert.equal(p2Only.total, 19);
-  assert.equal(p2Only.pillars.ownership.score, 3);
+  assert.equal(p2Only.rating, 3);
+  assert.equal(p2Only.categories.ownership.rating, 3);
+  assert.equal(p2Only.categories.modularity.rating, 4);
 
-  const p1NeedsWork = computeScore(
+  // Even-count median rounds down conservatively: [P0(1), P1(2)] -> 1
+  const dissectMixed = computeScore(
     [
-      { severity: "P1", category: "simplicity" },
-      { severity: "P2", category: "maintainability" },
+      { severity: "P0", category: "ownership" },
+      { severity: "P1", category: "ownership" },
+      { severity: "P1", category: "modularity" },
+      { severity: "P2", category: "modularity" },
+      { severity: "P1", category: "correctness" },
     ],
-    { mode: "review" },
+    { mode: "dissect" },
   );
-  assert.equal(p1NeedsWork.verdict, "needs-work");
-  assert.equal(p1NeedsWork.total, 17);
-  assert.equal(p1NeedsWork.pillars.simplicity.score, 2);
+  assert.deepEqual(Object.keys(dissectMixed.categories), ["ownership", "modularity"]);
+  assert.equal(dissectMixed.categories.ownership.rating, 1);
+  assert.equal(dissectMixed.categories.modularity.rating, 2);
+  assert.equal(dissectMixed.rating, 2);
+  assert.equal(dissectMixed.totals_by_severity.P1, 2);
 
-  // P0 overrides high raw total score
-  const p0Leak = computeScore([
-    { severity: "P0", category: "ownership" },
-    { severity: "P2", category: "simplicity" },
+  // Audit mode scores only code-health categories and maps legacy over-engineering -> simplicity
+  const auditMixed = computeScore(
+    [
+      { severity: "P0", category: "ownership" },
+      { severity: "P1", category: "correctness" },
+      { severity: "P1", category: "duplication" },
+      { severity: "P2", category: "over-engineering" },
+      { severity: "P0", category: "correctness", status: "fixed" },
+    ],
+    { mode: "audit" },
+  );
+  assert.deepEqual(Object.keys(auditMixed.categories), [
+    "correctness",
+    "duplication",
+    "simplicity",
+    "maintainability",
   ]);
-  assert.equal(p0Leak.verdict, "blocking");
-  assert.equal(p0Leak.total, 16);
-  assert.equal(p0Leak.pillars.ownership.score, 1);
-
-  // 2+ P0 -> 0/4; 3+ P1 -> 1/4; closed findings ignored
-  const severe = computeScore([
-    { severity: "P0", category: "ownership" },
-    { severity: "P0", category: "ownership" },
-    { severity: "P1", category: "maintainability" },
-    { severity: "P1", category: "maintainability" },
-    { severity: "P1", category: "maintainability" },
-    { severity: "P0", category: "duplication", status: "fixed" },
-  ]);
-  assert.equal(severe.pillars.ownership.score, 0);
-  assert.equal(severe.pillars.maintainability.score, 1);
-  assert.equal(severe.pillars.duplication.score, 4);
+  assert.equal(auditMixed.categories.correctness.rating, 2);
+  assert.equal(auditMixed.categories.duplication.rating, 2);
+  assert.equal(auditMixed.categories.simplicity.rating, 3);
+  assert.equal(auditMixed.categories.maintainability.rating, 4);
+  assert.equal(auditMixed.rating, 2);
+  assert.equal(auditMixed.totals_by_severity.P0, 0);
 });
 
 test("runDiscover enumerates packages, module doc headers, tsconfig aliases, and entrypoints", () => {
