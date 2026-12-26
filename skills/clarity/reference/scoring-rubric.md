@@ -1,6 +1,6 @@
 # Clarity Scoring & Severity Rubric
 
-Use this rubric in `review` and `audit` so severities and `1–4` ratings stay predictable, calibrated, and mechanically consistent across runs.
+Use this rubric in `audit` (whether auditing a branch/PR diff, path, component, or full repo) so severities and `1–4` ratings stay predictable, calibrated, and mechanically consistent across runs.
 
 Clarity reports a **`1–4` rating (`4` = best)** alongside exact `P0`–`P3` counts—**no pass/fail verdict**. Let the user decide whether the rating and findings are acceptable.
 
@@ -53,5 +53,5 @@ Never pick ratings by gut feel. Map each open finding in scope to its `1–4` va
 - **Per-category rating (`1–4`):** median of the mapped values of open findings in that category (`4` if zero findings).
 - **Overall rating (`1–4`):** median of the mapped values across all open findings in the evaluated scope (`4` if zero findings).
 - **Even-count tie-breaker:** round `.5` medians down conservatively (`Math.floor((a + b) / 2)`, so `[P0, P1]` rates `1/4`, `[P1, P2]` rates `2/4`, `[P2, P3]` rates `3/4`).
-- **Uniform scope:** Both `audit` (existing code) and `review` (diff changes) rate all 6 categories.
+- **Uniform scope:** `audit` rates all 6 categories whether scoped to a diff/PR, a module, or the full repository.
 - **No verdicts:** Always display the `1–4` rating alongside exact severity counts (`P0`, `P1`, `P2`, `P3`) and let the user decide what to act on.

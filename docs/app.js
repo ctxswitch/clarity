@@ -237,22 +237,13 @@
       note: "Supports all 7 coding agents plus optional Git pre-commit.",
     },
     {
-      name: "review",
-      cat: "Evaluate",
-      syntax: "/clarity review [diff]",
-      desc: "Reviews your branch diff in an isolated read-only session to catch structural and code-health regressions introduced by your changes, rating each area from 1 to 4.",
-      when: "Run before opening a pull request or after a fast multi-file agent session.",
-      preview: `> /clarity review\n\nRating: 2/4 | Findings: 1 P0, 1 P1, 0 P2, 0 P3\n  [P0] Boundary violation in api/handler.ts -> db/client.ts\n       -> Run /clarity split to restore the boundary.\n  [P1] Duplicate helper across checker.mjs:12 & viz_model.mjs:17\n       -> Run /clarity extract to consolidate into one helper.`,
-      note: "Catches both structural drift and code-health issues introduced by your branch.",
-    },
-    {
       name: "audit",
       cat: "Evaluate",
-      syntax: "/clarity audit [target]",
-      desc: "Runs an isolated audit of existing code across both structure (ownership, cycles, modularity) and code health (correctness bugs, duplication, simplicity, maintainability), with a 1–4 rating per category.",
-      when: "Run on a repository, subsystem, or component to assess overall architecture and code health.",
-      preview: `> /clarity audit\n\nRating: 2/4 | Findings: 1 P0, 5 P1, 3 P2, 0 P3\n  ownership:       1/4  (split config writer -> /clarity split)\n  modularity:      2/4  (flat layers & 1,655-line viewer -> /clarity split)\n  correctness:     2/4  (3 bugs -> bug fix + regression test)\n  duplication:     2/4  (4 duplicated helpers -> /clarity extract)\n  simplicity:      3/4  (pass-through re-exports -> /clarity simplify)\n  maintainability: 4/4`,
-      note: "Evaluates both architecture and code health in one fresh read-only pass.",
+      syntax: "/clarity audit [diff|target]",
+      desc: "Runs an isolated audit across a branch/PR diff (audit diff), any path or component, or the whole repository—evaluating ownership, modularity, correctness bugs, duplication, simplicity, and maintainability on a 1–4 scale.",
+      when: "Run before opening a PR (audit diff), on a specific module, or across the full repository.",
+      preview: `> /clarity audit diff\n\nRating: 2/4 | Findings: 1 P0, 2 P1, 1 P2, 0 P3\n  ownership:       1/4  (api/handler.ts -> db/client.ts -> /clarity split)\n  modularity:      4/4\n  correctness:     2/4  (uncaught async rejection -> bug fix + test)\n  duplication:     2/4  (duplicate helper across 2 modules -> /clarity extract)\n  simplicity:      3/4  (pass-through re-export -> /clarity simplify)\n  maintainability: 4/4`,
+      note: "Works identically on PR diffs (rating only introduced/worsened issues) and full codebases.",
     },
     {
       name: "visualize",
@@ -325,7 +316,7 @@
     const dock = document.getElementById("wb-dock");
     if (!stage || !inspector || !dock) return;
 
-    let activeIdx = COMMANDS.findIndex((c) => c.name === "review");
+    let activeIdx = COMMANDS.findIndex((c) => c.name === "audit");
     if (activeIdx < 0) activeIdx = 0;
 
     function renderActive() {

@@ -144,8 +144,8 @@
                   <span>Map &amp; commit boundaries</span>
                 </div>
                 <div class="qs-item">
-                  <code>/clarity review</code>
-                  <span>Fresh-eyes diff check</span>
+                  <code>/clarity audit diff</code>
+                  <span>Fresh-eyes PR / diff audit</span>
                 </div>
                 <div class="qs-item">
                   <code>/clarity visualize</code>
@@ -226,12 +226,12 @@
         <div class="section-head">
           <h2 class="section-title">Give your agent the exact job</h2>
           <p class="section-sub">
-            Thirteen focused commands across setup, evaluation, and refactoring. Select one to inspect what it runs.
+            Twelve focused commands across setup, evaluation, and refactoring. Select one to inspect what it runs.
           </p>
         </div>
 
         <div class="workbench">
-          <nav class="workbench-rail" id="wb-dock" aria-label="All thirteen Clarity commands"></nav>
+          <nav class="workbench-rail" id="wb-dock" aria-label="All twelve Clarity commands"></nav>
 
           <div class="workbench-main">
             <div class="workbench-inspector" id="wb-inspector" aria-live="polite"></div>
@@ -274,12 +274,12 @@
             <div class="accordion-item" data-accordion-item>
               <button class="accordion-trigger" type="button" aria-expanded="false" aria-controls="step-body-2">
                 <span class="step-badge">2</span>
-                <span class="step-heading">Review diffs in a clean context</span>
+                <span class="step-heading">Audit diffs or modules in a clean context</span>
                 <span class="step-chevron" aria-hidden="true">+</span>
               </button>
               <div class="accordion-body" id="step-body-2" hidden>
                 <p class="install-hint">
-                  <code>/clarity review</code> runs in a separate context from the session that wrote the code, flagging boundary violations, cycles, and duplication honestly with an ordered fix list.
+                  <code>/clarity audit</code> runs in a separate read-only context across a branch/PR diff (<code>audit diff</code>), any path, or the whole repo—flagging boundary violations, cycles, and duplication honestly with an ordered fix list.
                 </p>
               </div>
             </div>
@@ -328,6 +328,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261225d" defer></script>
+  <script src="./app.js?v=20261225e" defer></script>
 </body>
 </html>

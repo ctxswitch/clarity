@@ -28,4 +28,4 @@ For each category found, propose the exact minimal repair and wait for user appr
 - Prune unused or dead waivers from `.clarity/boundaries.json`.
 - Fix broken rule references or remove deleted component globs.
 - Point new unowned modules or directory reorganizations to `/clarity sync`.
-- Close orphaned ledger findings whose files were deleted (`clarity ledger update <ID> --status fixed --note "Target file removed"`), or re-verify stale open findings with `clarity review` or `clarity audit`.
+- Close orphaned ledger findings whose files were deleted (`clarity ledger update <ID> --status fixed --note "Target file removed"`), or re-verify stale open findings with `clarity audit`.

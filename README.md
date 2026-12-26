@@ -42,15 +42,14 @@ Once Clarity is installed and your coding agent is reloaded, map your component 
 
 ```text
 /clarity init                   # Discover your repo, confirm boundaries, and initialize tracking
-/clarity audit                  # Audit existing code: ownership, cycles, modularity, bugs, duplication & simplicity
+/clarity audit                  # Audit the repo, a component/path, or a PR/branch diff (audit diff)
 /clarity visualize              # Explore components, files, and call paths in your browser
 /clarity hooks on               # Enable automatic boundary checks on edits and end-of-turn
-/clarity review                 # Catch structural and code-health regressions in your current diff
 ```
 
 ## What Clarity Evaluates
 
-Clarity evaluates **existing code** with `audit` and **branch changes** with `review` across six orthogonal categories:
+Clarity evaluates **branch/PR diffs** (`audit diff`), **arbitrary paths or components** (`audit <target>`), and **full repositories** (`audit`) across six orthogonal categories:
 
 **Structure:**
 1. **Ownership & Boundaries (`ownership`)** — Enforces what each component owns and must stay blind to, forbidden cross-layer imports, named architectural rules, and single-writer state ownership.
@@ -88,8 +87,7 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 | | `sync` | Update component boundaries for new, renamed, or reorganized modules while preserving rules and waivers |
 | | `doctor` | Diagnose and repair dead paths, broken rules, unused waivers, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Evaluate** | `review [diff]` | Isolated diff check catching structural and code-health regressions between changes |
-| | `audit [target]` | Isolated full audit of existing code: ownership boundaries, cycles, modularity, bugs, duplication, simplicity, and maintainability |
+| **Evaluate** | `audit [diff\|target]` | Isolated audit of a branch/PR diff, component, path, or full repo across ownership, modularity, bugs, duplication, simplicity, and maintainability |
 | | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `split [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and standalone re-export files into cohesive files |
