@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "[pre-commit] Running Clarity test suite..."
+npm test --silent
+
+echo "[pre-commit] Checking Clarity boundaries and doctor..."
+node skills/clarity/scripts/clarity check --all >/dev/null
+node skills/clarity/scripts/clarity doctor >/dev/null
+
+echo "[pre-commit] Verifying package.json and SKILL.md version parity..."
+node -e '
+const fs = require("node:fs");
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+const skill = (fs.readFileSync("skills/clarity/SKILL.md", "utf8").match(/^version:\s*([^\s]+)/m) || [])[1];
+if (!pkg || !skill || pkg !== skill) {
+  console.error(`Version mismatch: package.json (${pkg}) != skills/clarity/SKILL.md (${skill})`);
+  process.exit(1);
+}
+'
+
+echo "[pre-commit] Running static skill security checks..."
+if [ -d "skills/clarity/node_modules" ] || find skills/clarity -name node_modules -type d | grep -q .; then
+  echo "[pre-commit] FAIL: node_modules must not be bundled inside skills/clarity/" >&2
+  exit 1
+fi
+
+if grep -rnE '(\beval\s*\(|new\s+Function\s*\(|\bfetch\s*\(|https?\.request\s*\()' skills/clarity/scripts/; then
+  echo "[pre-commit] FAIL: Disallowed dynamic eval or outbound network call in skills/clarity/scripts/" >&2
+  exit 1
+fi
+
+if grep -rnE 'curl[[:space:]].*\|[[:space:]]*(ba)?sh' skills/clarity/; then
+  echo "[pre-commit] FAIL: Disallowed curl-pipe-to-shell instruction inside skills/clarity/" >&2
+  exit 1
+fi
+
+STAGED_SKILLS="$(git diff --cached --name-only -- 'skills/clarity/' || true)"
+if [ -n "$STAGED_SKILLS" ] || [ "${1:-}" = "--scan" ]; then
+  if [ -n "${SNYK_TOKEN:-}" ] && command -v uvx >/dev/null 2>&1; then
+    echo "[pre-commit] Running Snyk Agent Scan on skills/clarity..."
+    uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers skills/clarity
+  else
+    echo "[pre-commit] Note: SNYK_TOKEN not set (or uvx missing); skipping live snyk-agent-scan."
+  fi
+fi
+
+echo "[pre-commit] All checks passed."

@@ -9,7 +9,8 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "test": "node --test scripts/tests/clarity.test.mjs"
+    "test": "node --test scripts/tests/clarity.test.mjs",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "repository": {
     "type": "git",

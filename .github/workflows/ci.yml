@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run tests
+        run: npm test
+
+      - name: Check boundaries and doctor
+        run: |
+          node skills/clarity/scripts/clarity check --all
+          node skills/clarity/scripts/clarity doctor
+
+      - name: Verify version parity and static skill security
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const skill = (fs.readFileSync("skills/clarity/SKILL.md", "utf8").match(/^version:\s*([^\s]+)/m) || [])[1];
+            if (pkg !== skill) { console.error(`Version mismatch: ${pkg} != ${skill}`); process.exit(1); }
+          '
+          ! find skills/clarity -name node_modules -type d | grep -q .
+          ! grep -rnE '(\beval\s*\(|new\s+Function\s*\(|\bfetch\s*\(|https?\.request\s*\()' skills/clarity/scripts/
+          ! grep -rnE 'curl[[:space:]].*\|[[:space:]]*(ba)?sh' skills/clarity/
+
+      - name: Install uv
+        if: ${{ secrets.SNYK_TOKEN != '' }}
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run Snyk Agent Scan
+        if: ${{ secrets.SNYK_TOKEN != '' }}
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers skills/clarity
