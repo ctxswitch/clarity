@@ -31,7 +31,7 @@ Read the target files and their real callers (never guess whether an abstraction
   - Unnecessary N+1 queries, intermediate allocations/clones, multi-pass loops, or locks/channels where plain ownership suffices → simpler direct pass.
 - **Inline pointless indirection:**
   - Inline tiny single-caller helper functions into their sole caller when they add a hop without hiding real complexity or enforcing a boundary. (For merging over-split sibling files, circular sibling pairs, or standalone re-export files across a directory, use [defrag.md](defrag.md).)
-- **Delete dead weight:** unused parameters, dead branches, unreferenced modules/exports (verified with `neighbors` and native compiler/linter dead-code checks), and obsolete compatibility shims.
+- **Delete dead weight:** unused parameters, dead branches, unreferenced modules/exports (using `dead_code_signals`, `neighbors`, and native compiler/linter checks as starting signals, verified against real callers/framework entrypoints), and obsolete compatibility shims.
 
 If a target is already clean and direct, **say so and stop**—never churn working code just to look busy.
 

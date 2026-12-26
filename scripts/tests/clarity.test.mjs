@@ -1260,3 +1260,53 @@ test("soundness & 13-language manifest resolution: documentation ledger, Rust cf
     assert.equal(disc.modules.some((m) => m.path === "mod-b/src/main/java/com/acme/data"), true);
   });
 });
+
+test("dead_code_signals reports unreferenced files and zero-caller exports across languages while sparing entrypoints and mod siblings", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "app", paths: ["src/**"], entrypoints: ["src/worker_entry.ts"] },
+          { name: "rust-mod", paths: ["rs/src/**"] },
+          { name: "java-mod", paths: ["jvm/src/**"] },
+        ],
+      }),
+    );
+
+    // TS: worker_entry is declared entrypoint (spared), orphan.ts is unreferenced, live.ts has 1 used + 1 unused export
+    writeFile(root, "src/worker_entry.ts", 'import { activeHelper } from "./live";\nexport function boot() { return activeHelper(); }\n');
+    writeFile(root, "src/live.ts", "export function activeHelper() { return 1; }\nexport function forgottenHelper() { return 2; }\n");
+    writeFile(root, "src/orphan.ts", "export function nobodyImportsMe() { return 3; }\n");
+
+    // Rust: lib.rs declares `mod used_mod;` so used_mod.rs is NOT unreferenced, but its unused pub fn IS signaled
+    writeFile(root, "rs/src/lib.rs", "mod used_mod;\npub fn entry() { used_mod::live_rust_fn(); }\n");
+    writeFile(root, "rs/src/used_mod.rs", "pub fn live_rust_fn() {}\npub fn orphan_rust_fn() {}\n");
+    writeFile(root, "rs/src/unlisted.rs", "pub fn stale_file() {}\n");
+
+    // Java: package-sibling file is NOT flagged as unreferenced, but zero-caller public method IS signaled
+    writeFile(
+      root,
+      "jvm/src/BillingService.java",
+      "public class BillingService {\n  public String unusedInvoiceFormat() { return \"ok\"; }\n}\n",
+    );
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    const unrefFiles = res.dead_code_signals.unreferenced_files.map((u) => u.file);
+    const unusedNames = res.dead_code_signals.unused_exports.map((u) => `${u.file}:${u.name}`);
+
+    assert.deepEqual(unrefFiles, ["rs/src/unlisted.rs", "src/orphan.ts"]);
+    assert.equal(unrefFiles.includes("src/worker_entry.ts"), false, "declared entrypoint spared");
+    assert.equal(unrefFiles.includes("rs/src/used_mod.rs"), false, "Rust mod sibling spared");
+    assert.equal(unrefFiles.includes("jvm/src/BillingService.java"), false, "package-sibling Java spared");
+
+    assert.equal(unusedNames.includes("src/live.ts:forgottenHelper"), true);
+    assert.equal(unusedNames.includes("src/live.ts:activeHelper"), false);
+    assert.equal(unusedNames.includes("rs/src/used_mod.rs:orphan_rust_fn"), true);
+    assert.equal(unusedNames.includes("rs/src/used_mod.rs:live_rust_fn"), false);
+    assert.equal(unusedNames.includes("jvm/src/BillingService.java:unusedInvoiceFormat"), true);
+  });
+});

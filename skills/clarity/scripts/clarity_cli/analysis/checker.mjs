@@ -4,6 +4,7 @@
 
 import { analyzeFile, loadProjectResolvers } from "./analyzers.mjs";
 import { globMatch } from "../core/config.mjs";
+import { detectDeadCode } from "./dead_code.mjs";
 import { detectDocDrift } from "./docs.mjs";
 import { collectTargetFiles, relativeCandidates, walkRepoFiles } from "./files.mjs";
 import { detectFragmentation, findCycles } from "./fragmentation.mjs";
@@ -225,6 +226,7 @@ export function runCheck(cfg, opts = {}) {
   if (opts.includeGraph) {
     result.dependency_graph = { edges, cycles };
     if (opts.scanAll) {
+      result.dead_code_signals = detectDeadCode(cfg, analyses);
       result.doc_drift = detectDocDrift(cfg);
     }
   }

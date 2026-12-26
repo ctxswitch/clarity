@@ -158,6 +158,16 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
         );
       }
     }
+    if (
+      result.dead_code_signals &&
+      (result.dead_code_signals.unreferenced_files.length || result.dead_code_signals.unused_exports.length)
+    ) {
+      const dc = result.dead_code_signals;
+      console.log(
+        `Dead-code signals (informational): ${dc.unreferenced_files.length} unreferenced file(s), ` +
+          `${dc.unused_exports.length} zero-caller export(s)`,
+      );
+    }
   }
   return flags["fail-on-violations"] && result.violations.length > 0 ? 2 : 0;
 }
