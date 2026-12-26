@@ -2,7 +2,7 @@
 
 **A stateful code health and structure toolkit for engineers and AI coding agents.**
 
-[Website & Docs](https://ctxswitch.github.io/clarity/) · [Walkthrough: Clarity on Clarity](https://ctxswitch.github.io/clarity/walkthrough/) · [Agent Installation Guide](https://ctxswitch.github.io/clarity/install/)
+[Website & Docs](https://ctxswitch.github.io/clarity/) · [Walkthrough: Clarity on Clarity](https://ctxswitch.github.io/clarity/walkthrough/) · [Agent Installation Guide](https://ctxswitch.github.io/clarity/install/) · [Certify (Test Suite Sibling)](https://github.com/ctxswitch/certify)
 
 Clarity helps teams define and enforce component boundaries, catch correctness bugs, keep module structure cohesive, eliminate over-engineering and duplication, improve human readability, and track architectural debt across sessions. It ships as an Agent Skill with multi-harness boundary hooks and an interactive architecture viewer.
 
@@ -49,7 +49,7 @@ Once Clarity is installed and your coding agent is reloaded, map your component 
 
 ## What Clarity Evaluates
 
-Clarity evaluates **branch/PR diffs** (`audit diff`), **arbitrary paths or components** (`audit <target>`), and **full repositories** (`audit`) across six orthogonal categories:
+Clarity evaluates **branch/PR diffs** (`audit diff`), **arbitrary paths or components** (`audit <target>`), and **full repositories** (`audit`) across seven orthogonal categories:
 
 **Structure:**
 1. **Ownership & Boundaries (`ownership`)** — Enforces what each component owns and must stay blind to, forbidden cross-layer imports, named architectural rules, and single-writer state ownership.
@@ -58,8 +58,9 @@ Clarity evaluates **branch/PR diffs** (`audit diff`), **arbitrary paths or compo
 **Code Health:**
 3. **Correctness & Reliability (`correctness`)** — Flags logic and parser edge-case bugs, uncaught async rejections, silent error swallowing, and broken invariants.
 4. **Duplication (`duplication`)** — Identifies copy-pasted validation, parsing, path resolution, and control flow drifting across two or more callers.
-5. **Simplicity (`simplicity`)** — Removes speculative abstractions, single-caller wrappers, inline pass-through re-exports, dead weight, wasted hot-path work, and deeply nested control flow.
-6. **Human Maintainability (`maintainability`)** — Reviews for cognitive load, honest names and typed signatures, clear happy paths, stale or false-truth comments verified against code, and actionable error context.
+5. **Simplicity (`simplicity`)** — Removes speculative abstractions, single-caller wrappers, inline pass-through re-exports, unreferenced zombie files and dead exports, wasted hot-path work, and deeply nested control flow.
+6. **Human Maintainability (`maintainability`)** — Reviews for cognitive load, honest names and typed signatures, clear happy paths, and actionable error context.
+7. **Documentation (`documentation`)** — Keeps inline comments, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, and `docs/` aligned with live code—catching broken links, stale file paths, and comments that contradict behavior.
 
 ### Stateful Across Sessions
 
@@ -73,11 +74,21 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 - Filter by `P0` boundary violations, component/sibling cycles, fragmentation signals, and open findings.
 - Search across all components, files, and functions (`/` or `⌘K`), inspect source snippets on demand, and refresh live after edits.
 
-### Multi-Harness Boundary Hooks
+### Multi-Harness Boundary Hooks & CI Gate
 
 `/clarity hooks on` wires fast, deterministic `P0` boundary checks on file edits, on turn completion, and optionally on Git `pre-commit` across:
 
 - **Antigravity** · **Claude Code** · **Codex** · **Cursor** · **Gemini CLI** · **GitHub Copilot** · **Grok Build** · **Git `pre-commit`**
+
+You can enforce the same zero-dependency boundary check in CI (exits non-zero on any unwaived `P0` boundary violation):
+
+```yaml
+# .github/workflows/clarity.yml
+- name: Check component boundaries
+  run: node .agents/skills/clarity/scripts/clarity check --all
+```
+
+(If you pinned Clarity via a Git submodule, point at `vendor/clarity/skills/clarity/scripts/clarity`.)
 
 ## Commands
 
@@ -85,15 +96,16 @@ Clarity stores boundaries, architectural rules, waivers, and tracked findings in
 |---|---|---|
 | **Setup** | `init` | Day-1 setup: discover repository structure, confirm initial boundaries, and initialize tracking |
 | | `sync` | Update component boundaries for new, renamed, or reorganized modules while preserving rules and waivers |
-| | `doctor` | Diagnose and repair dead paths, broken rules, unused waivers, and stale or orphaned findings |
+| | `doctor` | Diagnose and repair dead paths, broken rules, broken doc references, unused waivers, and stale or orphaned findings |
 | | `hooks [status\|on\|off\|reset]` | Install and manage deterministic boundary hooks for agent harnesses and Git |
-| **Evaluate** | `audit [diff\|target]` | Isolated audit of a branch/PR diff, component, path, or full repo across ownership, modularity, bugs, duplication, simplicity, and maintainability |
+| **Evaluate** | `audit [diff\|target]` | Isolated audit of a branch/PR diff, component, path, or full repo across ownership, modularity, bugs, duplication, simplicity, maintainability, and documentation |
 | | `visualize [target]` | Launch the local interactive architecture and call-path viewer |
 | **Act** | `split [target]` | Split mixed-concern modules, move misplaced code/split writers to their owner, break cycles, and align layers |
 | | `defrag [target]` | Consolidate over-split sibling files, sibling cycles, and standalone re-export files into cohesive files |
-| | `simplify [target]` | Delete unnecessary abstractions, wrappers, inline re-exports, dead weight, and tangled control flow |
+| | `simplify [target]` | Delete unnecessary abstractions, wrappers, inline re-exports, zombie files/dead exports, and tangled control flow |
 | | `extract [target]` | Consolidate duplicated logic across 2+ callers into one shared helper and migrate all callers |
-| | `polish [target]` | Improve naming, typed signatures, happy-path readability, comment accuracy, and error diagnosability |
+| | `polish [target]` | Improve naming, typed signatures, happy-path readability, and error diagnosability |
+| | `align [target]` | Reconcile inline comments, READMEs, agent instructions (`AGENTS.md`, `CLAUDE.md`), and docs with live code |
 | | `waive <ID> "<reason>"` | Record a scoped, user-confirmed exception |
 
 ## Supported Languages

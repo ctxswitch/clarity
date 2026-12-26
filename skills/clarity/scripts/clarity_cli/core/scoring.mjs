@@ -1,16 +1,21 @@
 /**
- * Deterministic 1-4 median rating calculation from P0-P3 findings across all 6 categories.
+ * Deterministic 1-4 median rating calculation from P0-P3 findings across all 7 categories.
  *
  * Scale (4 = best, 1 = worst):
  *   P0 -> 1 (critical boundary break, cycle, or data-integrity/correctness bug)
- *   P1 -> 2 (material structural or code-health defect)
- *   P2 -> 3 (minor cleanup or local polish)
+ *   P1 -> 2 (material structural, code-health, or false-truth documentation defect)
+ *   P2 -> 3 (minor cleanup, comment hygiene, or local polish)
  *   P3 -> 4 (informational note; 0 findings also rates 4)
  */
 
 export const STRUCTURE_CATEGORIES = ["ownership", "modularity"];
 export const HEALTH_CATEGORIES = ["correctness", "duplication", "simplicity", "maintainability"];
-export const ALL_CATEGORIES = [...STRUCTURE_CATEGORIES, ...HEALTH_CATEGORIES];
+export const DOCUMENTATION_CATEGORIES = ["documentation"];
+export const ALL_CATEGORIES = [
+  ...STRUCTURE_CATEGORIES,
+  ...HEALTH_CATEGORIES,
+  ...DOCUMENTATION_CATEGORIES,
+];
 
 export const SEVERITY_RATING = {
   P0: 1,
@@ -21,6 +26,8 @@ export const SEVERITY_RATING = {
 
 const LEGACY_CATEGORY_MAP = {
   "over-engineering": "simplicity",
+  docs: "documentation",
+  comments: "documentation",
 };
 
 export function normalizeCategory(raw) {

@@ -31,6 +31,7 @@
         <a href="#workflow">Workflow</a>
         <a href="./walkthrough/">Walkthrough</a>
         <a href="./install/">Agent Guide</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
       </nav>
 
       <div class="header-actions">
@@ -57,6 +58,7 @@
         <a href="#workflow">Workflow</a>
         <a href="./walkthrough/">Walkthrough</a>
         <a href="./install/">Agent Guide</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
     </nav>
@@ -227,12 +229,12 @@
         <div class="section-head">
           <h2 class="section-title">Give your agent the exact job</h2>
           <p class="section-sub">
-            Twelve focused commands across setup, evaluation, and refactoring. Select one to inspect what it runs.
+            Thirteen focused commands across setup, evaluation, and refactoring. Select one to inspect what it runs.
           </p>
         </div>
 
         <div class="workbench">
-          <nav class="workbench-rail" id="wb-dock" aria-label="All twelve Clarity commands"></nav>
+          <nav class="workbench-rail" id="wb-dock" aria-label="All thirteen Clarity commands"></nav>
 
           <div class="workbench-main">
             <div class="workbench-inspector" id="wb-inspector" aria-live="polite"></div>
@@ -288,12 +290,12 @@
             <div class="accordion-item" data-accordion-item>
               <button class="accordion-trigger" type="button" aria-expanded="false" aria-controls="step-body-3">
                 <span class="step-badge">3</span>
-                <span class="step-heading">Guard edits with optional local hooks</span>
+                <span class="step-heading">Guard edits locally and in CI</span>
                 <span class="step-chevron" aria-hidden="true">+</span>
               </button>
               <div class="accordion-body" id="step-body-3" hidden>
                 <p class="install-hint">
-                  Enable local boundary hooks anytime with <code>/clarity hooks on</code>, plus optional Git pre-commit checks. Hooks stay silent on clean edits and catch forbidden cross-layer imports the moment they are written.
+                  Enable local boundary hooks anytime with <code>/clarity hooks on</code>, plus optional Git pre-commit checks. Run <code>clarity check --all</code> in CI to block unwaived cross-layer imports before merge.
                 </p>
               </div>
             </div>
@@ -323,12 +325,13 @@
       <div class="footer-links">
         <a href="./walkthrough/">Walkthrough</a>
         <a href="./install/">Agent Installation</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
         <a href="./prompts/agent-setup.md">agent-setup.md</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>
 
-  <script src="./app.js?v=20261225e" defer></script>
+  <script src="./app.js?v=20261225f" defer></script>
 </body>
 </html>

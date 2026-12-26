@@ -1,6 +1,6 @@
 # Clarity Anti-Patterns & Diagnostic Tests
 
-Load this before evaluating code (`audit`) and immediately before refactoring (`split`, `defrag`, `simplify`, `extract`, `polish`). Focus on ownership, modularity, correctness, duplication, simplicity, and **human comprehension**—never chase arbitrary line counts or formatting trivia.
+Load this before evaluating code (`audit`) and immediately before refactoring (`split`, `defrag`, `simplify`, `extract`, `polish`, `align`). Focus on ownership, modularity, correctness, duplication, simplicity, human comprehension, and documentation/comment truth—never chase arbitrary line counts or formatting trivia.
 
 ## The Five Diagnostic Tests
 
@@ -49,15 +49,18 @@ Run these concrete tests on every non-trivial module, type, or function in scope
 ### 5. Complexity & Over-Engineering (`simplicity` — Code Health)
 - **Speculative abstractions:** Traits/interfaces, factories, registries, or generic parameters built for a hypothetical second implementation that does not exist.
 - **Pass-through ceremony:** Wrapper structs, service facades, inline pass-through re-exports, or single-line forwarding methods that add a layer without enforcing an invariant or hiding complexity.
-- **Config/flag bloat:** Knobs, feature flags, dead struct fields, or strategy enums added "just in case" with only one live mode.
+- **Config/flag bloat & zombie code:** Knobs, feature flags, dead struct fields, unreferenced internal files (`dead_code_signals.unreferenced_files`), or zero-caller exported functions (`dead_code_signals.unused_exports`) left behind after refactors.
 - **Unnecessary work & tangled control flow:** N+1 queries, repeated allocations/clones in hot loops, deep nesting (`if` inside `for` inside `match`) where early returns simplify the flow, mutually exclusive `Option` fields instead of a clean enum/state type, or locks/channels where plain ownership suffices.
 
 ### 6. Human Maintainability (`maintainability` — Code Health)
 - **Working-memory overload:** Functions juggling >4 simultaneous mutable locals, flags, or implicit preconditions ("caller must have validated X first").
 - **Opaque signatures & dishonest names:** Positional tuples (`(String, String, String)`), mystery booleans (`sync(true, false)`), generic names (`process`, `handle`, `data`), or `get_*`/`check_*` functions with hidden side effects.
-- **Narrative, stale, and false-truth comments:** Play-by-play narration (`// Step 1: ...`, `// Now we ...`), refactor/change-history diary notes (`// Moved here to avoid ...`), obvious restatements of the next line, and—worst of all—**comments asserting invariants, ownership rules, or guarantees that the code does not actually enforce**. Both humans and agents fixate on comments as ground truth, so an unverified or stale claim actively causes bugs. Default to no comment and let clear names and types speak; keep comments strictly to 1–2 factual lines for genuine non-obvious constraints the code cannot express (external API quirks, subtle lock/race ordering).
 - **Buried happy path & dense over-compression:** Dense chained closures, opaque macros, cryptic one-liners written to save lines, or heavy upfront plumbing hiding what a function actually does.
 - **Poor incident diagnosability:** Bare errors losing entity/operation/cause context, or silent fallbacks with zero diagnostic signal.
+
+### 7. Documentation & Comment Truth (`documentation` — Documentation)
+- **Narrative, stale, and false-truth comments:** Play-by-play narration (`// Step 1: ...`, `// Now we ...`), refactor/change-history diary notes (`// Moved here to avoid ...`), obvious restatements of the next line, and—worst of all—**comments asserting invariants, ownership rules, or guarantees that the code does not actually enforce**. Both humans and agents fixate on comments as ground truth, so an unverified or stale claim actively causes bugs.
+- **Context-poisoning repo docs & agent instructions:** `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/**/*.md`, CLI/env-var tables, or architecture notes referencing deleted files (`doc_drift.broken_references`), retired commands, or patterns that contradict current code and `.clarity/boundaries.json`—causing future agent sessions to copy dead conventions.
 
 ## Anti-Rationalization Rules
 

@@ -5,6 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { analyzeFile } from "../../skills/clarity/scripts/clarity_cli/analysis/analyzers.mjs";
 import { runCheck } from "../../skills/clarity/scripts/clarity_cli/analysis/checker.mjs";
+import { detectDeadCode } from "../../skills/clarity/scripts/clarity_cli/analysis/dead_code.mjs";
+import { detectDocDrift } from "../../skills/clarity/scripts/clarity_cli/analysis/docs.mjs";
 import { findCycles } from "../../skills/clarity/scripts/clarity_cli/analysis/fragmentation.mjs";
 import { globMatch, loadBoundaries } from "../../skills/clarity/scripts/clarity_cli/core/config.mjs";
 import { runDiscover } from "../../skills/clarity/scripts/clarity_cli/analysis/discover.mjs";
@@ -371,7 +373,7 @@ test("boundary violations, dependency graph cycles, ledger staleness, waivers, a
   });
 });
 
-test("computeScore deterministically derives 1-4 median ratings across all 6 categories without verdicts", () => {
+test("computeScore deterministically derives 1-4 median ratings across all 7 categories without verdicts", () => {
   const clean = computeScore([]);
   assert.equal(clean.rating, 4);
   assert.equal(clean.max, 4);
@@ -383,9 +385,11 @@ test("computeScore deterministically derives 1-4 median ratings across all 6 cat
     "duplication",
     "simplicity",
     "maintainability",
+    "documentation",
   ]);
   assert.equal(clean.categories.ownership.rating, 4);
   assert.equal(clean.categories.correctness.rating, 4);
+  assert.equal(clean.categories.documentation.rating, 4);
 
   const p3Only = computeScore([{ severity: "P3", category: "maintainability" }]);
   assert.equal(p3Only.rating, 4);
@@ -397,7 +401,7 @@ test("computeScore deterministically derives 1-4 median ratings across all 6 cat
   assert.equal(p2Only.categories.ownership.rating, 3);
   assert.equal(p2Only.categories.modularity.rating, 4);
 
-  // Even-count median rounds down conservatively; legacy over-engineering maps to simplicity; fixed findings ignored
+  // Even/odd median & legacy alias normalization (over-engineering -> simplicity, docs/comments -> documentation); fixed findings ignored
   const mixed = computeScore([
     { severity: "P0", category: "ownership" },
     { severity: "P1", category: "ownership" },
@@ -406,6 +410,8 @@ test("computeScore deterministically derives 1-4 median ratings across all 6 cat
     { severity: "P1", category: "correctness" },
     { severity: "P1", category: "duplication" },
     { severity: "P2", category: "over-engineering" },
+    { severity: "P2", category: "docs" },
+    { severity: "P3", category: "comments" },
     { severity: "P0", category: "correctness", status: "fixed" },
   ]);
   assert.equal(mixed.categories.ownership.rating, 1);
@@ -414,10 +420,12 @@ test("computeScore deterministically derives 1-4 median ratings across all 6 cat
   assert.equal(mixed.categories.duplication.rating, 2);
   assert.equal(mixed.categories.simplicity.rating, 3);
   assert.equal(mixed.categories.maintainability.rating, 4);
+  assert.equal(mixed.categories.documentation.rating, 3);
   assert.equal(mixed.rating, 2);
   assert.equal(mixed.totals_by_severity.P0, 1);
   assert.equal(mixed.totals_by_severity.P1, 4);
-  assert.equal(mixed.totals_by_severity.P2, 2);
+  assert.equal(mixed.totals_by_severity.P2, 3);
+  assert.equal(mixed.totals_by_severity.P3, 1);
 });
 
 test("runDiscover enumerates packages, module doc headers, tsconfig aliases, and entrypoints", () => {
@@ -1088,5 +1096,118 @@ test "inline test excluded" {
     assert.equal(edgeSet.has("showInvoice->fetchInvoice"), true, "PHP PSR-4 cross-file call edge");
     assert.equal(edgeSet.has("runSync->performUpload"), true, "Swift method call edge");
     assert.equal(edgeSet.has("computeAnswer->tripleValue"), true, "Zig cross-file call edge");
+  });
+});
+
+test("detectDocDrift and runDoctor flag broken doc links and backticked repo paths while skipping code fences", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [{ name: "core", paths: ["src/**"], entrypoints: ["src/main.ts"] }],
+      }),
+    );
+    writeFile(root, "src/main.ts", "export function boot() { return 1; }\n");
+    writeFile(root, "docs/guide.md", "# Guide\n\nSee [main](../src/main.ts) and [missing](./deleted.md).\n");
+    writeFile(
+      root,
+      "AGENTS.md",
+      [
+        "# Agents",
+        "",
+        "Entrypoint lives in `src/main.ts`.",
+        "Old module `src/removed_helper.ts` should be flagged.",
+        "Ignore placeholder `src/<name>.ts`, wildcard `src/*.ts`, and external `https://example.com/a/b.ts`.",
+        "Ignore non-repo example `nonexistent_root/foo.ts`.",
+        "",
+        "```bash",
+        "# Code block reference must be ignored: `src/inside_fence.ts`",
+        "```",
+        "",
+        "See [broken link](docs/nope.md) and [ok link](docs/guide.md#section).",
+      ].join("\n"),
+    );
+
+    const cfg = loadBoundaries(root);
+    const drift = detectDocDrift(cfg);
+    assert.equal(drift.docs_scanned, 2);
+    const keys = drift.broken_references.map((d) => `${d.doc}:${d.kind}:${d.ref}`).sort();
+    assert.deepEqual(keys, [
+      "AGENTS.md:broken_link:docs/nope.md",
+      "AGENTS.md:broken_path:src/removed_helper.ts",
+      "docs/guide.md:broken_link:./deleted.md",
+    ]);
+
+    const docRes = runDoctor(cfg);
+    assert.equal(docRes.healthy, false);
+    assert.equal(docRes.issues.filter((i) => i.kind === "broken_doc_ref").length, 3);
+
+    const checkRes = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(checkRes.doc_drift.broken_references.length, 3);
+  });
+});
+
+test("detectDeadCode flags unreferenced internal files and zero-caller exports while sparing entrypoints and tested code", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          {
+            name: "app",
+            paths: ["src/**"],
+            entrypoints: ["src/index.ts"],
+          },
+        ],
+      }),
+    );
+    writeFile(
+      root,
+      "src/index.ts",
+      `import { activeHelper } from "./helpers";\nexport function startApp() {\n  return activeHelper();\n}\n`,
+    );
+    writeFile(
+      root,
+      "src/helpers.ts",
+      `export function activeHelper() {\n  return 1;\n}\nexport function testedOnlyHelper() {\n  return 2;\n}\nexport function unusedExportedHelper() {\n  return 3;\n}\n`,
+    );
+    writeFile(
+      root,
+      "src/zombie.ts",
+      `export function forgottenLogic() {\n  return 42;\n}\n`,
+    );
+    writeFile(
+      root,
+      "src/helpers.test.ts",
+      `import { testedOnlyHelper } from "./helpers";\nconsole.log(testedOnlyHelper());\n`,
+    );
+
+    const cfg = loadBoundaries(root);
+    const checkRes = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.ok(checkRes.dead_code_signals);
+    assert.deepEqual(
+      checkRes.dead_code_signals.unreferenced_files.map((u) => u.file),
+      ["src/zombie.ts"],
+    );
+    assert.deepEqual(
+      checkRes.dead_code_signals.unused_exports.map((u) => `${u.file}::${u.name}`),
+      ["src/helpers.ts::unusedExportedHelper"],
+    );
+
+    // Direct call matches runCheck output
+    const direct = detectDeadCode(cfg, [
+      analyzeFile(root, "src/index.ts"),
+      analyzeFile(root, "src/helpers.ts"),
+      analyzeFile(root, "src/zombie.ts"),
+      analyzeFile(root, "src/helpers.test.ts"),
+    ]);
+    assert.deepEqual(
+      direct.unreferenced_files.map((u) => u.file),
+      ["src/zombie.ts"],
+    );
   });
 });

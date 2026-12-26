@@ -31,6 +31,7 @@
         <a href="../#workflow">Workflow</a>
         <a href="../walkthrough/">Walkthrough</a>
         <a href="./" class="active" aria-current="page">Agent Guide</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
       </nav>
 
       <div class="header-actions">
@@ -58,6 +59,7 @@
         <a href="../#workflow">Workflow</a>
         <a href="../walkthrough/">Walkthrough</a>
         <a href="#hooks">Supported agents</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
     </nav>
@@ -211,7 +213,32 @@
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="ci-gate">
+      <div class="container">
+        <div class="install-grid">
+          <div class="install-intro">
+            <h2 class="section-title">Enforce boundaries in CI</h2>
+            <p class="section-sub">
+              Run the zero-dependency checker in pull request workflows. It exits non-zero on any unwaived cross-layer violation.
+            </p>
+          </div>
+
+          <div class="install-panel">
+            <div class="code-strip">
+              <pre class="code-strip-cmd" id="ci-check-cmd"><span class="code-strip-prefix">$</span>node .agents/skills/clarity/scripts/clarity check --all</pre>
+              <button class="strip-copy copy-trigger" type="button" data-copy-target="ci-check-cmd" data-strip-prefix="true" data-default-label="Copy">
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+            <p class="install-hint">
+              Requires only Node.js 18+ and your committed <code>.clarity/boundaries.json</code>. If you pinned Clarity as a Git submodule, point at <code>vendor/clarity/skills/clarity/scripts/clarity</code> instead.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tinted">
       <div class="container">
         <div class="section-head">
           <h2 class="section-title">Your first five minutes</h2>
@@ -267,12 +294,13 @@
       <div class="footer-links">
         <a href="../">Overview</a>
         <a href="../walkthrough/">Walkthrough</a>
+        <a href="https://ctxswitch.github.io/certify/" target="_blank" rel="noopener">Certify ↗</a>
         <a href="../prompts/agent-setup.md">agent-setup.md</a>
         <a href="https://github.com/ctxswitch/clarity" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>
 
-  <script src="../app.js?v=20261225e" defer></script>
+  <script src="../app.js?v=20261225f" defer></script>
 </body>
 </html>

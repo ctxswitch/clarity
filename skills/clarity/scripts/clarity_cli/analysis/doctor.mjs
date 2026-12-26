@@ -7,6 +7,7 @@ import path from "node:path";
 import { analyzeFile, loadTsconfigAliases } from "./analyzers.mjs";
 import { checkSingleFile } from "./checker.mjs";
 import { globMatch } from "../core/config.mjs";
+import { detectDocDrift } from "./docs.mjs";
 import { walkRepoFiles } from "./files.mjs";
 import { listFindings, stripLineRef } from "../core/ledger.mjs";
 
@@ -151,6 +152,18 @@ export function runDoctor(cfg) {
         fix: "Re-verify in your next `clarity audit`.",
       });
     }
+  }
+
+  // 5. Broken documentation file/link references
+  const docDrift = detectDocDrift(cfg, { maxFindings: 25 });
+  for (const ref of docDrift.broken_references) {
+    issues.push({
+      kind: "broken_doc_ref",
+      severity: "mention",
+      target: `${ref.doc}:${ref.line}`,
+      summary: `Doc ${ref.doc}:${ref.line} references missing path '${ref.ref}'.`,
+      fix: "Run `/clarity align` to update or remove stale documentation references.",
+    });
   }
 
   return {
