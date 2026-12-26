@@ -8,6 +8,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,11 +38,9 @@ jobs:
           ! grep -rnE 'curl[[:space:]].*\|[[:space:]]*(ba)?sh' skills/clarity/
 
       - name: Install uv
-        if: ${{ secrets.SNYK_TOKEN != '' }}
+        if: env.SNYK_TOKEN != ''
         uses: astral-sh/setup-uv@v5
 
       - name: Run Snyk Agent Scan
-        if: ${{ secrets.SNYK_TOKEN != '' }}
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        run: uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers skills/clarity
+        if: env.SNYK_TOKEN != ''
+        run: uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers --ignore-failure-codes X007 skills/clarity

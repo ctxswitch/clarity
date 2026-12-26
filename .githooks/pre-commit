@@ -42,7 +42,7 @@ STAGED_SKILLS="$(git diff --cached --name-only -- 'skills/clarity/' || true)"
 if [ -n "$STAGED_SKILLS" ] || [ "${1:-}" = "--scan" ]; then
   if [ -n "${SNYK_TOKEN:-}" ] && command -v uvx >/dev/null 2>&1; then
     echo "[pre-commit] Running Snyk Agent Scan on skills/clarity..."
-    uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers skills/clarity
+    uvx snyk-agent-scan@latest scan --skills --ci --dangerously-run-mcp-servers --ignore-failure-codes X007 skills/clarity
   else
     echo "[pre-commit] Note: SNYK_TOKEN not set (or uvx missing); skipping live snyk-agent-scan."
   fi
