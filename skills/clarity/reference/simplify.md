@@ -2,7 +2,7 @@
 
 Remove excess mechanics, indirection, and structural/algorithmic complexity from a targeted module, file set, or diff—stripping over-engineering down to the simplest direct implementation while preserving exact external behavior.
 
-*(Boundary fence: `simplify` owns **deleting unnecessary abstractions and flattening mechanical complexity**. For human readability—renaming vague identifiers, replacing mystery booleans/tuples with named types, breaking up dense chained expressions, deleting stale/narrative comments, and improving error context—use [polish.md](polish.md). For splitting mixed-concern files or moving misplaced code across boundaries, use [split.md](split.md); for merging over-split sibling files, use [defrag.md](defrag.md); for consolidating duplicated logic across callers, use [extract.md](extract.md).)*
+*(Boundary fence: `simplify` owns **deleting unnecessary abstractions, dead code, and mechanical complexity**. For human readability—renaming vague identifiers, replacing mystery booleans/tuples with named types, breaking up dense expressions, and improving error context—use [polish.md](polish.md). For aligning stale/narrative comments and repo docs, use [align.md](align.md). For splitting mixed-concern files or moving misplaced code across boundaries, use [split.md](split.md); for merging over-split sibling files, use [defrag.md](defrag.md); for consolidating duplicated logic across callers, use [extract.md](extract.md). Over-correction guard: never inline across ownership boundaries or compress clear code into cryptic one-liners to shave lines.)*
 
 ## Step 1: Load anti-patterns, open ledger, and baseline
 
@@ -31,7 +31,7 @@ Read the target files and their real callers (never guess whether an abstraction
   - Unnecessary N+1 queries, intermediate allocations/clones, multi-pass loops, or locks/channels where plain ownership suffices → simpler direct pass.
 - **Inline pointless indirection:**
   - Inline tiny single-caller helper functions into their sole caller when they add a hop without hiding real complexity or enforcing a boundary. (For merging over-split sibling files, circular sibling pairs, or standalone re-export files across a directory, use [defrag.md](defrag.md).)
-- **Delete dead weight:** unused parameters, dead branches, obsolete compatibility shims.
+- **Delete dead weight:** unused parameters, dead branches, unreferenced modules/exports (verified with `neighbors` and native compiler/linter dead-code checks), and obsolete compatibility shims.
 
 If a target is already clean and direct, **say so and stop**—never churn working code just to look busy.
 
@@ -58,5 +58,5 @@ Confirm zero introduced `violations` or cycles and all verification commands pas
 
 Report concisely:
 - **What was removed / simplified** (clickable file links)
-- **Net delta**: layers/indirection removed and before → after `non_test_loc`
+- **Indirection & complexity removed** (abstractions, wrappers, dead paths, or hops eliminated)
 - **Verification**: `clarity check` + `clarity verify` results

@@ -15,7 +15,7 @@ Assign every finding to **exactly one** primary category—never double-count a 
 | **Code Health** | `correctness` | Logic bugs, parser/edge-case defects, uncaught async rejections, silent error swallowing, race conditions, broken invariant enforcement, or drifted copies causing wrong behavior. | Direct bug fix + regression test (then verify & close ledger ID) |
 | **Code Health** | `duplication` | Copy-pasted business, validation, parsing, path-resolution, or error-classification logic across 2+ paths or files that can silently drift; parallel constants or state machines. | `/clarity extract` |
 | **Code Health** | `simplicity` | Single-caller traits/interfaces/wrappers adding indirection, inline pass-through re-exports, speculative generics/factories/flags, dead struct fields, unreferenced files or unused exports (zombie code), unnecessary DB/network round-trips or O(N²) work on hot paths, deep arrow-code nesting, unnecessary shared mutable state. | `/clarity simplify` |
-| **Code Health** | `maintainability` | Code comprehension & incident diagnosability friction: working-memory overload (>4 simultaneous mutable locals/preconditions), vague/dishonest names, opaque signatures (mystery booleans, positional tuples), buried happy paths or dense over-compressed expressions, bare errors lacking incident context. **Never score raw file line count alone when a file is cohesive and clear.** | `/clarity polish` |
+| **Code Health** | `maintainability` | Code comprehension & incident diagnosability friction: working-memory overload (too many simultaneous mutable locals/preconditions), vague/dishonest names, opaque signatures (mystery booleans, positional tuples), buried happy paths or dense over-compressed expressions, bare errors lacking incident context. **Never score raw file line count alone when a file is cohesive and clear.** | `/clarity polish` |
 | **Documentation** | `documentation` | Stale, narrative, or false-truth inline comments verified against code; drifted `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/**/*.md`, CLI/env-var tables, or broken doc file links (`doc_drift`) that mislead humans or poison future agent sessions. | `/clarity align` |
 
 ## 2. Calibrated Severity Definitions (`P0` – `P3`)
@@ -30,7 +30,7 @@ Assign every finding to **exactly one** primary category—never double-count a 
   - Genuine mixed-concern monolith combining unrelated responsibilities that impedes testing or comprehension (never triggered by raw LOC alone on a cohesive file).
   - Clear over-splitting / fragmentation breaking human reading flow (mutual sibling cycles, shattered single-type `impl`s, standalone re-export files).
   - Duplicated validation, parsing, error-classification, or state-transition logic across 2+ entry paths or files that can silently drift.
-  - Unnecessary abstraction adding 2+ cross-file hops, dead zombie modules left behind after refactors, or suboptimal hot-path work (N+1 queries, futile retries).
+  - Unnecessary abstraction adding multi-file pass-through hops, dead unreferenced modules left behind after refactors, or suboptimal hot-path work (N+1 queries, futile retries).
   - Serious comprehension or context-poisoning hazard: dishonest names hiding mutation/I/O, opaque errors making production failures undiagnosable, false-truth comments claiming invariants the code does not enforce, or severely drifted `AGENTS.md`/`README.md`/architecture docs directing agents onto dead patterns.
 - **`P2` (rating value `3`) — Minor Cleanup or Local Polish:**
   - Flat directory layout mismatching declared layers or narrowing unused `pub` surface / unused exports with zero external callers.
@@ -40,9 +40,9 @@ Assign every finding to **exactly one** primary category—never double-count a 
   - Low-urgency note, minor nit, or context worth flagging without requiring immediate change.
   - **Anti-padding rule:** Only emit findings clearly worth noting; never pad `P2`/`P3` items to avoid giving a `4/4`.
 
-## 3. Mechanical `1–4` Median Rating Formula
+## 3. Mechanical `1–4` Monotonic Rating Formula
 
-Never pick ratings by gut feel. Map each open finding in scope to its `1–4` value and compute the **median** via `<skill-dir>/scripts/clarity score --json <findings-file>`:
+Never pick ratings by gut feel. Map each open finding in scope to its `1–4` value and compute the **worst-severity floor (`min`)** via `<skill-dir>/scripts/clarity score --json <findings-file>`:
 
 | Severity | Rating Value | Meaning |
 | :---: | :---: | --- |
@@ -51,8 +51,8 @@ Never pick ratings by gut feel. Map each open finding in scope to its `1–4` va
 | **`P2`** | **3** | Minor cleanup |
 | **`P3`** *(or 0 findings)* | **4** | Clean / informational only |
 
-- **Per-category rating (`1–4`):** median of the mapped values of open findings in that category (`4` if zero findings).
-- **Overall rating (`1–4`):** median of the mapped values across all open findings in the evaluated scope (`4` if zero findings).
-- **Even-count tie-breaker:** round `.5` medians down conservatively (`Math.floor((a + b) / 2)`, so `[P0, P1]` rates `1/4`, `[P1, P2]` rates `2/4`, `[P2, P3]` rates `3/4`).
+- **Per-category rating (`1–4`):** minimum mapped value of open findings in that category (`4` if zero findings or `P3`-only).
+- **Overall rating (`1–4`):** minimum mapped value across all open findings in the evaluated scope (`4` if zero findings or `P3`-only).
+- **Strictly monotonic:** minor `P2`/`P3` notes can never mask a `P0`, and fixing findings can never lower a rating.
 - **Uniform scope:** `audit` rates all 7 categories whether scoped to a diff/PR, a module, or the full repository.
 - **No verdicts:** Always display the `1–4` rating alongside exact severity counts (`P0`, `P1`, `P2`, `P3`) and let the user decide what to act on.

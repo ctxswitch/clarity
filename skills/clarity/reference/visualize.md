@@ -4,7 +4,7 @@ Start a lightweight local loopback HTTP server (`127.0.0.1`) serving the static 
 
 ## Step 1: Start the local viewer server
 
-Emit a short one-line progress note, then launch `clarity visualize` as a background daemon (`IsDaemon: true`; note that binding a local port requires network/loopback access outside a strict sandbox):
+Emit a short one-line progress note, then launch `clarity visualize` as a background process (note that binding a local loopback port on `127.0.0.1` requires local loopback access if running inside a strict network sandbox):
 
 ```bash
 # Whole repository (default port 4173, falls back to an available port automatically):

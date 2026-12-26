@@ -8,12 +8,96 @@ import path from "node:path";
 import { lineNumberAt, splitLines } from "./analyzers_rust.mjs";
 import { normalizeRelPath } from "../core/config.mjs";
 
-export function stripCCommentsPreserveLines(text) {
-  const re = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
-  return text.replace(re, (m) => {
-    if (m[0] === "'" || m[0] === '"' || m[0] === "`") return m;
-    return "\n".repeat((m.match(/\n/g) || []).length);
-  });
+export function stripCCommentsPreserveLines(text, { blankTemplateStrings = false } = {}) {
+  const out = [];
+  const len = text.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (ch === "/" && next === "/") {
+      while (i < len && text[i] !== "\n") i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < len && !(text[i] === "*" && text[i + 1] === "/")) {
+        if (text[i] === "\n") out.push("\n");
+        i += 1;
+      }
+      if (i < len) i += 2;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      out.push(ch);
+      i += 1;
+      while (i < len) {
+        if (text[i] === "\\" && i + 1 < len) {
+          out.push(text[i], text[i + 1]);
+          i += 2;
+          continue;
+        }
+        out.push(text[i]);
+        if (text[i] === quote) {
+          i += 1;
+          break;
+        }
+        if (text[i] === "\n") {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "`") {
+      if (blankTemplateStrings) {
+        out.push(" ");
+        i += 1;
+        while (i < len) {
+          if (text[i] === "\\" && i + 1 < len) {
+            if (text[i + 1] === "\n") out.push("\n");
+            i += 2;
+            continue;
+          }
+          if (text[i] === "\n") out.push("\n");
+          if (text[i] === "`") {
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+      } else {
+        out.push(ch);
+        i += 1;
+        while (i < len) {
+          if (text[i] === "\\" && i + 1 < len) {
+            out.push(text[i], text[i + 1]);
+            i += 2;
+            continue;
+          }
+          out.push(text[i]);
+          if (text[i] === "`") {
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    out.push(ch);
+    i += 1;
+  }
+
+  return out.join("");
 }
 
 export function resolveRelativePath(fromRel, spec) {
@@ -59,18 +143,36 @@ function jvmSourceRoot(norm, langDir) {
   return null;
 }
 
-function resolveJvmImport(norm, spec, langDir) {
-  const root = jvmSourceRoot(norm, langDir);
-  if (!root || spec.endsWith(".*")) return null;
+function resolveJvmImport(repoRoot, norm, spec, langDir, aliases = []) {
+  if (spec.endsWith(".*")) return null;
   const parts = spec.replace(/`/g, "").split(".");
   if (parts.length < 2) return null;
   // Drop trailing lowercase static member (e.g. com.acme.Foo.bar -> com/acme/Foo)
   const pathParts = /^[a-z]/.test(parts[parts.length - 1]) ? parts.slice(0, -1) : parts;
   if (pathParts.length === 0) return null;
-  return normalizeRelPath(`${root}/${pathParts.join("/")}`);
+  const relClassPath = pathParts.join("/");
+
+  const localRoot = jvmSourceRoot(norm, langDir);
+  const candidateRoots = [];
+  if (localRoot) candidateRoots.push(localRoot);
+  for (const a of aliases) {
+    if (a.kind === "jvm" && a.target && !candidateRoots.includes(a.target)) {
+      candidateRoots.push(a.target);
+    }
+  }
+
+  for (const root of candidateRoots) {
+    const base = normalizeRelPath(`${root}/${relClassPath}`);
+    for (const ext of [".java", ".kt", ".kts"]) {
+      if (repoRoot && fs.existsSync(path.join(repoRoot, `${base}${ext}`))) {
+        return base;
+      }
+    }
+  }
+  return localRoot ? normalizeRelPath(`${localRoot}/${relClassPath}`) : null;
 }
 
-export function analyzeJava(absPath, norm) {
+export function analyzeJava(repoRoot, absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
   const isTest = /(?:^|\/)test\//.test(norm) || /(?:Tests?|IT)\.java$/.test(norm);
@@ -85,14 +187,14 @@ export function analyzeJava(absPath, norm) {
     imports.push({
       specifier: spec,
       line: lineNumberAt(cleaned, m.index),
-      resolvedPath: resolveJvmImport(norm, spec, "java"),
+      resolvedPath: resolveJvmImport(repoRoot, norm, spec, "java", aliases),
       isLocal: false,
     });
   }
   return { relPath: norm, language: "java", isTestFile: false, totalLoc: lines.length, nonTestLoc: lines.length, imports };
 }
 
-export function analyzeKotlin(absPath, norm) {
+export function analyzeKotlin(repoRoot, absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
   const isTest =
@@ -108,7 +210,7 @@ export function analyzeKotlin(absPath, norm) {
     imports.push({
       specifier: spec,
       line: lineNumberAt(cleaned, m.index),
-      resolvedPath: resolveJvmImport(norm, spec, "kotlin"),
+      resolvedPath: resolveJvmImport(repoRoot, norm, spec, "kotlin", aliases),
       isLocal: false,
     });
   }
@@ -117,7 +219,7 @@ export function analyzeKotlin(absPath, norm) {
 
 // --- C# ---------------------------------------------------------------------
 
-export function analyzeCSharp(absPath, norm) {
+export function analyzeCSharp(repoRoot, absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
   const isTest = /(?:^|\/)(?:tests?|[\w.-]+\.tests?)\//i.test(norm) || /(?:Tests?|Spec)\.cs$/.test(norm);
@@ -129,10 +231,23 @@ export function analyzeCSharp(absPath, norm) {
   const imports = [];
   const re = /^\s*(?:global\s+)?using\s+(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/gm;
   for (const m of cleaned.matchAll(re)) {
+    const spec = m[1];
+    let resolvedPath = null;
+    for (const a of aliases) {
+      if (a.kind !== "csharp") continue;
+      if (spec === a.prefix || spec.startsWith(`${a.prefix}.`)) {
+        const sub = spec === a.prefix ? "" : spec.slice(a.prefix.length + 1).replaceAll(".", "/");
+        const cand = normalizeRelPath(sub ? `${a.target}/${sub}` : a.target);
+        if (repoRoot && fs.existsSync(path.join(repoRoot, cand))) {
+          resolvedPath = cand;
+          break;
+        }
+      }
+    }
     imports.push({
-      specifier: m[1],
+      specifier: spec,
       line: lineNumberAt(cleaned, m.index),
-      resolvedPath: null,
+      resolvedPath,
       isLocal: false,
     });
   }
@@ -143,7 +258,7 @@ export function analyzeCSharp(absPath, norm) {
 
 const CPP_EXTENSIONS = new Set([".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"]);
 
-export function analyzeCFamily(repoRoot, absPath, norm) {
+export function analyzeCFamily(repoRoot, absPath, norm, aliases = []) {
   const ext = path.extname(absPath).toLowerCase();
   const language = CPP_EXTENSIONS.has(ext) ? "cpp" : "c";
   const text = fs.readFileSync(absPath, "utf8");
@@ -159,6 +274,7 @@ export function analyzeCFamily(repoRoot, absPath, norm) {
 
   const cleaned = stripCCommentsPreserveLines(text);
   const imports = [];
+  const includeRoots = aliases.filter((a) => a.kind === "c_include").map((a) => a.target);
   for (const m of cleaned.matchAll(/^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)/gm)) {
     const localSpec = m[1];
     const sysSpec = m[2];
@@ -169,15 +285,32 @@ export function analyzeCFamily(repoRoot, absPath, norm) {
       if (relCand && fs.existsSync(path.join(repoRoot, relCand))) {
         resolvedPath = relCand;
       } else {
-        const normSpec = normalizeRelPath(localSpec);
-        resolvedPath = fs.existsSync(path.join(repoRoot, normSpec)) ? normSpec : relCand;
+        for (const incRoot of includeRoots) {
+          const cand = normalizeRelPath(`${incRoot}/${localSpec}`);
+          if (fs.existsSync(path.join(repoRoot, cand))) {
+            resolvedPath = cand;
+            break;
+          }
+        }
+        if (!resolvedPath) {
+          const normSpec = normalizeRelPath(localSpec);
+          resolvedPath = fs.existsSync(path.join(repoRoot, normSpec)) ? normSpec : relCand;
+        }
+      }
+    } else if (sysSpec) {
+      for (const incRoot of includeRoots) {
+        const cand = normalizeRelPath(`${incRoot}/${sysSpec}`);
+        if (fs.existsSync(path.join(repoRoot, cand))) {
+          resolvedPath = cand;
+          break;
+        }
       }
     }
     imports.push({
       specifier: spec,
       line: lineNumberAt(cleaned, m.index),
       resolvedPath,
-      isLocal: Boolean(localSpec && resolvedPath),
+      isLocal: Boolean(resolvedPath),
     });
   }
   return { relPath: norm, language, isTestFile: false, totalLoc: lines.length, nonTestLoc: lines.length, imports };
@@ -252,8 +385,12 @@ export function analyzePhp(absPath, norm, aliases = []) {
   const cleaned = stripPhpCommentsPreserveLines(text);
   const imports = [];
 
+  // Standard namespace-level use (skip trait `use` inside class/trait/enum bodies)
+  const classBodyStart = cleaned.search(/\b(?:class|trait|enum|interface)\s+[A-Za-z_]/);
+  const headerSlice = classBodyStart === -1 ? cleaned : cleaned.slice(0, classBodyStart);
+
   // Group use: use App\Models\{User, Order as Ord};
-  for (const m of cleaned.matchAll(/^\s*use\s+(?:(?:function|const)\s+)?\\?([A-Za-z_][A-Za-z0-9_\\]*)\\\{([^}]+)\}\s*;/gm)) {
+  for (const m of headerSlice.matchAll(/^\s*use\s+(?:(?:function|const)\s+)?\\?([A-Za-z_][A-Za-z0-9_\\]*)\\\{([^}]+)\}\s*;/gm)) {
     const prefix = m[1];
     const line = lineNumberAt(cleaned, m.index);
     for (const part of m[2].split(",")) {
@@ -270,7 +407,7 @@ export function analyzePhp(absPath, norm, aliases = []) {
   }
 
   // Standard use: use App\Services\Billing; or use Foo\A, Foo\B;
-  for (const m of cleaned.matchAll(/^\s*use\s+(?:(?:function|const)\s+)?([^;{}]+);/gm)) {
+  for (const m of headerSlice.matchAll(/^\s*use\s+(?:(?:function|const)\s+)?([^;{}]+);/gm)) {
     if (m[1].includes("(")) continue;
     const line = lineNumberAt(cleaned, m.index);
     for (const part of m[1].split(",")) {
@@ -302,10 +439,10 @@ export function analyzePhp(absPath, norm, aliases = []) {
 
 // --- Swift ------------------------------------------------------------------
 
-export function analyzeSwift(absPath, norm) {
+export function analyzeSwift(absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
-  const isTest = /(?:^|\/)Tests\//.test(norm) || /Tests?\.swift$/.test(norm);
+  const isTest = /(?:^|\/)tests\//i.test(norm) || /Tests?\.swift$/.test(norm);
   if (isTest) {
     return { relPath: norm, language: "swift", isTestFile: true, totalLoc: lines.length, nonTestLoc: 0, imports: [] };
   }
@@ -315,10 +452,19 @@ export function analyzeSwift(absPath, norm) {
   const re =
     /^\s*(?:@testable\s+)?(?:(?:public|internal|private|fileprivate|package)\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_][A-Za-z0-9_.]*)/gm;
   for (const m of cleaned.matchAll(re)) {
+    const spec = m[1];
+    const modName = spec.split(".")[0];
+    let resolvedPath = null;
+    for (const a of aliases) {
+      if (a.kind === "swift" && a.prefix === modName) {
+        resolvedPath = a.target;
+        break;
+      }
+    }
     imports.push({
-      specifier: m[1],
+      specifier: spec,
       line: lineNumberAt(cleaned, m.index),
-      resolvedPath: null,
+      resolvedPath,
       isLocal: false,
     });
   }

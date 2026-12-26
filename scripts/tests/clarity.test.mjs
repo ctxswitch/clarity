@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 import { analyzeFile } from "../../skills/clarity/scripts/clarity_cli/analysis/analyzers.mjs";
 import { runCheck } from "../../skills/clarity/scripts/clarity_cli/analysis/checker.mjs";
-import { detectDeadCode } from "../../skills/clarity/scripts/clarity_cli/analysis/dead_code.mjs";
 import { detectDocDrift } from "../../skills/clarity/scripts/clarity_cli/analysis/docs.mjs";
 import { findCycles } from "../../skills/clarity/scripts/clarity_cli/analysis/fragmentation.mjs";
 import { globMatch, loadBoundaries } from "../../skills/clarity/scripts/clarity_cli/core/config.mjs";
@@ -137,9 +136,11 @@ server = { path = "../server" }
       `mod server;\npub use server::{CsiServer, serve};\n`,
     );
     const csiMod = analyzeFile(root, "crates/cache/src/csi/mod.rs");
-    assert.equal(csiMod.imports.length, 2);
-    assert.equal(csiMod.imports[0].isLocal, true);
-    assert.equal(csiMod.imports[0].resolvedPath, "crates/cache/src/csi/server/CsiServer");
+    const useImports = csiMod.imports.filter((i) => !i.specifier.startsWith("mod::"));
+    assert.equal(useImports.length, 2);
+    assert.equal(useImports[0].isLocal, true);
+    assert.equal(useImports[0].resolvedPath, "crates/cache/src/csi/server/CsiServer");
+    assert.equal(csiMod.imports.some((i) => i.specifier === "mod::server" && i.resolvedPath === "crates/cache/src/csi/server"), true);
   });
 });
 
@@ -373,7 +374,7 @@ test("boundary violations, dependency graph cycles, ledger staleness, waivers, a
   });
 });
 
-test("computeScore deterministically derives 1-4 median ratings across all 7 categories without verdicts", () => {
+test("computeScore deterministically derives 1-4 monotonic worst-severity ratings across all 7 categories", () => {
   const clean = computeScore([]);
   assert.equal(clean.rating, 4);
   assert.equal(clean.max, 4);
@@ -401,7 +402,16 @@ test("computeScore deterministically derives 1-4 median ratings across all 7 cat
   assert.equal(p2Only.categories.ownership.rating, 3);
   assert.equal(p2Only.categories.modularity.rating, 4);
 
-  // Even/odd median & legacy alias normalization (over-engineering -> simplicity, docs/comments -> documentation); fixed findings ignored
+  // Monotonicity: P3 notes can never mask a P0, and fixing P2s never drops the score
+  const p0WithP3s = computeScore([
+    { severity: "P0", category: "ownership" },
+    { severity: "P3", category: "ownership" },
+    { severity: "P3", category: "maintainability" },
+  ]);
+  assert.equal(p0WithP3s.rating, 1);
+  assert.equal(p0WithP3s.categories.ownership.rating, 1);
+
+  // Legacy alias normalization (over-engineering -> simplicity, docs/comments -> documentation); fixed ignored
   const mixed = computeScore([
     { severity: "P0", category: "ownership" },
     { severity: "P1", category: "ownership" },
@@ -421,7 +431,7 @@ test("computeScore deterministically derives 1-4 median ratings across all 7 cat
   assert.equal(mixed.categories.simplicity.rating, 3);
   assert.equal(mixed.categories.maintainability.rating, 4);
   assert.equal(mixed.categories.documentation.rating, 3);
-  assert.equal(mixed.rating, 2);
+  assert.equal(mixed.rating, 1);
   assert.equal(mixed.totals_by_severity.P0, 1);
   assert.equal(mixed.totals_by_severity.P1, 4);
   assert.equal(mixed.totals_by_severity.P2, 3);
@@ -1099,7 +1109,7 @@ test "inline test excluded" {
   });
 });
 
-test("detectDocDrift and runDoctor flag broken doc links and backticked repo paths while skipping code fences", () => {
+test("detectDocDrift and runDoctor flag broken doc links and file-extension backtick paths while skipping routes, branches, and code fences", () => {
   withTempDir((root) => {
     writeFile(
       root,
@@ -1111,6 +1121,7 @@ test("detectDocDrift and runDoctor flag broken doc links and backticked repo pat
     );
     writeFile(root, "src/main.ts", "export function boot() { return 1; }\n");
     writeFile(root, "docs/guide.md", "# Guide\n\nSee [main](../src/main.ts) and [missing](./deleted.md).\n");
+    writeFile(root, "packages/api/README.md", "# API\n\nBroken ref `src/gone_pkg.ts`.\n");
     writeFile(
       root,
       "AGENTS.md",
@@ -1119,6 +1130,7 @@ test("detectDocDrift and runDoctor flag broken doc links and backticked repo pat
         "",
         "Entrypoint lives in `src/main.ts`.",
         "Old module `src/removed_helper.ts` should be flagged.",
+        "Ignore extensionless routes/branches like `docs/readme-update` or `src/v1/users`.",
         "Ignore placeholder `src/<name>.ts`, wildcard `src/*.ts`, and external `https://example.com/a/b.ts`.",
         "Ignore non-repo example `nonexistent_root/foo.ts`.",
         "",
@@ -1132,24 +1144,25 @@ test("detectDocDrift and runDoctor flag broken doc links and backticked repo pat
 
     const cfg = loadBoundaries(root);
     const drift = detectDocDrift(cfg);
-    assert.equal(drift.docs_scanned, 2);
+    assert.equal(drift.docs_scanned, 3);
     const keys = drift.broken_references.map((d) => `${d.doc}:${d.kind}:${d.ref}`).sort();
     assert.deepEqual(keys, [
       "AGENTS.md:broken_link:docs/nope.md",
       "AGENTS.md:broken_path:src/removed_helper.ts",
       "docs/guide.md:broken_link:./deleted.md",
+      "packages/api/README.md:broken_path:src/gone_pkg.ts",
     ]);
 
     const docRes = runDoctor(cfg);
     assert.equal(docRes.healthy, false);
-    assert.equal(docRes.issues.filter((i) => i.kind === "broken_doc_ref").length, 3);
+    assert.equal(docRes.issues.filter((i) => i.kind === "broken_doc_ref").length, 4);
 
     const checkRes = runCheck(cfg, { scanAll: true, includeGraph: true });
-    assert.equal(checkRes.doc_drift.broken_references.length, 3);
+    assert.equal(checkRes.doc_drift.broken_references.length, 4);
   });
 });
 
-test("detectDeadCode flags unreferenced internal files and zero-caller exports while sparing entrypoints and tested code", () => {
+test("soundness & 13-language manifest resolution: documentation ledger, Rust cfg(not(test)), string stripping, Go/Python/JVM/C#/C++/Swift boundaries", () => {
   withTempDir((root) => {
     writeFile(
       root,
@@ -1157,57 +1170,93 @@ test("detectDeadCode flags unreferenced internal files and zero-caller exports w
       JSON.stringify({
         schema: 1,
         components: [
-          {
-            name: "app",
-            paths: ["src/**"],
-            entrypoints: ["src/index.ts"],
-          },
+          { name: "rust-api", paths: ["rust/src/api/**"], forbid_imports: ["rust-db"] },
+          { name: "rust-db", paths: ["rust/src/db/**"] },
+          { name: "ts-web", paths: ["ts/src/**"], forbid_imports: ["db"] },
+          { name: "go-api", paths: ["goapp/api/**"], forbid_imports: ["go-db"] },
+          { name: "go-db", paths: ["goapp/db/**"] },
+          { name: "py-api", paths: ["pyapp/api/**"], forbid_imports: ["py-db"] },
+          { name: "py-db", paths: ["pyapp/db/**"] },
+          { name: "jvm-web", paths: ["mod-a/src/main/java/**"], forbid_imports: ["jvm-db"] },
+          { name: "jvm-db", paths: ["mod-b/src/main/java/**"] },
+          { name: "cs-web", paths: ["csapp/Web/**"], forbid_imports: ["cs-db"] },
+          { name: "cs-db", paths: ["csapp/Data/**"] },
+          { name: "cpp-web", paths: ["cppapp/src/**"], forbid_imports: ["cpp-inc"] },
+          { name: "cpp-inc", paths: ["cppapp/include/**"] },
+          { name: "swift-app", paths: ["swiftapp/Sources/App/**"], forbid_imports: ["swift-db"] },
+          { name: "swift-db", paths: ["swiftapp/Sources/Storage/**"] },
         ],
       }),
     );
+
+    // 1. Ledger accepts documentation category & docs/comments aliases without crashing
+    initLedger(root);
+    const docAdded = addFindings(root, [
+      { severity: "P2", category: "documentation", component: "ts-web", files: ["ts/src/app.ts"], title: "Stale comment" },
+      { severity: "P2", category: "docs", component: "ts-web", files: ["ts/src/app.ts"], title: "Broken README link" },
+    ]);
+    assert.equal(docAdded.length, 2);
+
+    // 2. Rust #[cfg(not(test))] is NOT masked as test code; block comments & raw strings don't corrupt parsing
+    writeFile(root, "rust/src/db/mod.rs", "pub fn query() {}\n");
     writeFile(
       root,
-      "src/index.ts",
-      `import { activeHelper } from "./helpers";\nexport function startApp() {\n  return activeHelper();\n}\n`,
+      "rust/src/api/handler.rs",
+      `/* use crate::db::fake_comment; */\n#[cfg(not(test))]\nuse crate::db::query;\npub fn url() -> &'static str { let _ = r#"{ not a brace"#; "https://example.com" }\n`,
     );
+
+    // 3. TS template literal does not trigger false import; rule "db" does not match "mongodb"
     writeFile(
       root,
-      "src/helpers.ts",
-      `export function activeHelper() {\n  return 1;\n}\nexport function testedOnlyHelper() {\n  return 2;\n}\nexport function unusedExportedHelper() {\n  return 3;\n}\n`,
+      "ts/src/app.ts",
+      'import { MongoClient } from "mongodb";\nconst sample = `import { x } from "db/client";`;\nexport const ok = [MongoClient, sample];\n',
     );
-    writeFile(
-      root,
-      "src/zombie.ts",
-      `export function forgottenLogic() {\n  return 42;\n}\n`,
-    );
-    writeFile(
-      root,
-      "src/helpers.test.ts",
-      `import { testedOnlyHelper } from "./helpers";\nconsole.log(testedOnlyHelper());\n`,
-    );
+
+    // 4. Go module resolution via go.mod
+    writeFile(root, "goapp/go.mod", "module example.com/goapp\n");
+    writeFile(root, "goapp/db/repo.go", "package db\nfunc Query() {}\n");
+    writeFile(root, "goapp/api/handler.go", 'package api\nimport "example.com/goapp/db"\nfunc Run() { db.Query() }\n');
+
+    // 5. Python absolute import resolution via pyproject.toml
+    writeFile(root, "pyapp/pyproject.toml", '[project]\nname = "pyapp"\n');
+    writeFile(root, "pyapp/db/__init__.py", "");
+    writeFile(root, "pyapp/db/repo.py", "def query(): return 1\n");
+    writeFile(root, "pyapp/api/handler.py", "from db.repo import query\n");
+
+    // 6. Cross-module Java import resolution + JVM discover bucketing (not collapsed to src/main!)
+    writeFile(root, "mod-b/src/main/java/com/acme/data/Repo.java", "package com.acme.data;\npublic class Repo {}\n");
+    writeFile(root, "mod-a/src/main/java/com/acme/web/Ctrl.java", "package com.acme.web;\nimport com.acme.data.Repo;\npublic class Ctrl {}\n");
+
+    // 7. C# resolution via .csproj RootNamespace
+    writeFile(root, "csapp/Acme.csproj", "<Project><PropertyGroup><RootNamespace>Acme</RootNamespace></PropertyGroup></Project>\n");
+    writeFile(root, "csapp/Data/Repo.cs", "namespace Acme.Data { public class Repo {} }\n");
+    writeFile(root, "csapp/Web/Ctrl.cs", "using Acme.Data;\nnamespace Acme.Web { public class Ctrl {} }\n");
+
+    // 8. C++ include/ root resolution
+    writeFile(root, "cppapp/include/storage/repo.hpp", "#pragma once\nint query();\n");
+    writeFile(root, "cppapp/src/handler.cpp", "#include <storage/repo.hpp>\nint run() { return query(); }\n");
+
+    // 9. Swift Package.swift target resolution
+    writeFile(root, "swiftapp/Package.swift", 'let package = Package(name: "SwiftApp")\n');
+    writeFile(root, "swiftapp/Sources/Storage/Repo.swift", "public struct Repo {}\n");
+    writeFile(root, "swiftapp/Sources/App/Main.swift", "import Storage\npublic struct Main {}\n");
 
     const cfg = loadBoundaries(root);
-    const checkRes = runCheck(cfg, { scanAll: true, includeGraph: true });
-    assert.ok(checkRes.dead_code_signals);
-    assert.deepEqual(
-      checkRes.dead_code_signals.unreferenced_files.map((u) => u.file),
-      ["src/zombie.ts"],
-    );
-    assert.deepEqual(
-      checkRes.dead_code_signals.unused_exports.map((u) => `${u.file}::${u.name}`),
-      ["src/helpers.ts::unusedExportedHelper"],
-    );
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    const violFiles = new Set(res.violations.map((v) => v.file));
 
-    // Direct call matches runCheck output
-    const direct = detectDeadCode(cfg, [
-      analyzeFile(root, "src/index.ts"),
-      analyzeFile(root, "src/helpers.ts"),
-      analyzeFile(root, "src/zombie.ts"),
-      analyzeFile(root, "src/helpers.test.ts"),
-    ]);
-    assert.deepEqual(
-      direct.unreferenced_files.map((u) => u.file),
-      ["src/zombie.ts"],
-    );
+    assert.equal(violFiles.has("rust/src/api/handler.rs"), true, "Rust #[cfg(not(test))] leak must be caught");
+    assert.equal(violFiles.has("ts/src/app.ts"), false, "TS template literal and mongodb substring must not false-positive");
+    assert.equal(violFiles.has("goapp/api/handler.go"), true, "Go go.mod import resolution");
+    assert.equal(violFiles.has("pyapp/api/handler.py"), true, "Python absolute import resolution");
+    assert.equal(violFiles.has("mod-a/src/main/java/com/acme/web/Ctrl.java"), true, "Cross-module Java import resolution");
+    assert.equal(violFiles.has("csapp/Web/Ctrl.cs"), true, "C# .csproj RootNamespace resolution");
+    assert.equal(violFiles.has("cppapp/src/handler.cpp"), true, "C++ include/ root resolution");
+    assert.equal(violFiles.has("swiftapp/Sources/App/Main.swift"), true, "Swift Package.swift target resolution");
+
+    // Discover buckets Java by package under src/main/java instead of collapsing to src/main
+    const disc = runDiscover(cfg);
+    assert.equal(disc.modules.some((m) => m.path === "mod-a/src/main/java/com/acme/web"), true);
+    assert.equal(disc.modules.some((m) => m.path === "mod-b/src/main/java/com/acme/data"), true);
   });
 });

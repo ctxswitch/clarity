@@ -6,20 +6,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { normalizeRelPath, updateBoundariesConfig, writeJsonAtomic } from "./config.mjs";
+import { normalizeCategory, VALID_CATEGORIES, VALID_SEVERITIES } from "./scoring.mjs";
 
-const VALID_SEVERITIES = new Set(["P0", "P1", "P2", "P3"]);
 const VALID_STATUSES = new Set(["open", "fixed", "waived", "wontfix"]);
-const VALID_CATEGORIES = new Set([
-  "ownership",
-  "modularity",
-  "correctness",
-  "duplication",
-  "simplicity",
-  "maintainability",
-]);
-const LEGACY_CATEGORY_ALIASES = {
-  "over-engineering": "simplicity",
-};
 
 function utcNowIso() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -106,7 +95,7 @@ export function addFindings(repoRoot, items) {
       throw new Error(`Invalid severity '${severity}'; expected one of P0, P1, P2, P3`);
     }
     const rawCategory = String(item.category || "maintainability").toLowerCase();
-    const category = LEGACY_CATEGORY_ALIASES[rawCategory] || rawCategory;
+    const category = normalizeCategory(rawCategory);
     if (!VALID_CATEGORIES.has(category)) {
       throw new Error(`Invalid category '${rawCategory}'`);
     }

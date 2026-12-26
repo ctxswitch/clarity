@@ -21,7 +21,7 @@ Search the target area (and sibling modules) for all instances of the repeated l
 
 1. **Sufficient caller count:** At least **2 callers** when the duplicated logic is non-trivial and divergence causes bugs (e.g., 2+ files or 2 diverging parsing/validation/path-resolution paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
 2. **Same domain intent:** The copies enforce the *same concept/invariant*, not unrelated flows that merely look syntactically similar right now. (Extracting coincidental similarity couples independent axes and creates flag-bloated helpers.)
-3. **Substantive invariant (anti-stdlib-wrapper):** The repeated logic must carry real behavior or an invariant worth owning—never extract 1-line stdlib predicates (e.g., `s.contains('\0')`) or thin struct-wiring wrappers that fail the Deletion Test.
+3. **Substantive invariant (anti-stdlib-wrapper):** The repeated logic must carry real behavior or an invariant worth owning—never extract 1-line stdlib predicates or thin struct-wiring wrappers that fail the Deletion Test. Over-correction guard: never force superficially similar callers behind a mode-flagged shared helper.
 4. **Clear owner exists:** You can name the exact owning component/module—**never** dump domain logic into a generic `utils/`, `helpers/`, or `common/` grab-bag.
 5. **No boundary violation:** Every caller is allowed to depend on the target owner under `.clarity/boundaries.json` (zero new `forbid_imports` leaks or component cycles).
 
@@ -35,10 +35,10 @@ Search the target area (and sibling modules) for all instances of the repeated l
 
 ## Step 4: Extract, migrate, and delete
 
-1. Implement the shared helper cleanly; add focused pure unit tests for pure logic (or verify existing integration-test coverage for DB/I/O-bound helpers rather than writing unit tests that spin up external databases).
+1. Implement the shared helper cleanly; add focused unit tests for pure logic (or verify existing integration-test coverage for I/O-bound helpers).
 2. Migrate **every** identified caller in one cohesive pass (never leave half the callers on the old copy).
 3. Delete all replaced copies and dead helpers immediately.
-4. If a new shared component or `module_prefixes` entry was introduced, update `.clarity/boundaries.json`.
+4. Do not mutate `.clarity/boundaries.json` as a side effect—if a new shared module or prefix needs registration, report it in one line and suggest `/clarity sync`.
 
 ## Step 5: Verify and update ledger
 

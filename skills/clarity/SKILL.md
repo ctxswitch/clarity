@@ -1,6 +1,6 @@
 ---
 name: clarity
-version: 0.1.9
+version: 0.1.10
 description: >-
   Stateful architecture, code-health, and documentation-truth skill for new
   changes and existing codebases. Use when the user asks for a clarity audit,
@@ -57,4 +57,4 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 3. **Never repair drift as a side effect:** Do not edit `.clarity/boundaries.json` or product code as a side effect of another command; report config drift in one line and let the user invoke `sync` or `doctor`.
 4. **No silent waivers:** Never add a waiver to `.clarity/boundaries.json` without explicit user confirmation and a concrete reason.
 5. **Deliver before bookkeeping:** `audit` always presents the full report + 1–4 rating + ordered **Recommended Actions** first, persists confirmed findings to `.clarity/ledger.json`, and closes with targeted triage questions last.
-6. **Never stall or prompt-loop:** `<skill-dir>/scripts/clarity` is 100% local/offline Node stdlib—always run it sandboxed (never escalate to `BypassSandbox`). Emit a concise one-line progress note before wide scans, verification suites, or sub-agents. In `audit`, pass the diff/scope directly in the sub-agent prompt and instruct the sub-agent to use `read_file` (and built-in non-shell search tools) **only—never shell commands**—so sub-agents never trigger interactive shell-approval prompts.
+6. **Never stall or prompt-loop:** `<skill-dir>/scripts/clarity` is 100% local/offline Node stdlib (only `visualize` binds a loopback HTTP port on `127.0.0.1`). Emit a concise one-line progress note before wide scans, verification suites, or sub-agents. In `audit`, pass the diff/scope directly in the sub-agent prompt and instruct the sub-agent to use read-only file/search tools **only—never shell commands**.

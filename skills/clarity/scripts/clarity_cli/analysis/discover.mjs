@@ -89,6 +89,10 @@ function findManifests(repoRoot) {
           verifyCommands.add("cargo fmt --all -- --check");
           verifyCommands.add("cargo clippy --workspace --all-targets");
           verifyCommands.add("cargo test --workspace");
+        } else if (!isWorkspace && relDir === "") {
+          verifyCommands.add("cargo fmt -- --check");
+          verifyCommands.add("cargo clippy --all-targets");
+          verifyCommands.add("cargo test");
         }
       } else if (entry.name === "package.json") {
         try {
@@ -115,7 +119,7 @@ function findManifests(repoRoot) {
         }
       } else if (entry.name === "Makefile" && relDir === "") {
         const text = fs.readFileSync(absFile, "utf8");
-        for (const m of text.matchAll(/^([A-Za-z0-9_-]+-check)\s*:/gm)) {
+        for (const m of text.matchAll(/^((?:test|check|lint|verify|[A-Za-z0-9_-]+-check))\s*:/gm)) {
           verifyCommands.add(`make ${m[1]}`);
         }
       } else if (entry.name === "go.mod") {
@@ -127,10 +131,10 @@ function findManifests(repoRoot) {
           manifest: relFile,
           name: modMatch ? modMatch[1] : path.basename(absDir),
         });
-        if (relDir === "") verifyCommands.add("go test ./...");
+        verifyCommands.add(relDir ? `cd ${relDir} && go test ./...` : "go test ./...");
       } else if (entry.name === "pyproject.toml") {
         packages.push({ kind: "python", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
-        if (relDir === "") verifyCommands.add("pytest");
+        verifyCommands.add(relDir ? `cd ${relDir} && pytest` : "pytest");
       } else if (entry.name === "pom.xml") {
         const text = fs.readFileSync(absFile, "utf8");
         const artMatch = text.match(/<artifactId>([^<]+)<\/artifactId>/);
@@ -140,12 +144,11 @@ function findManifests(repoRoot) {
           manifest: relFile,
           name: artMatch ? artMatch[1].trim() : path.basename(absDir),
         });
-        if (relDir === "") verifyCommands.add("mvn test");
+        verifyCommands.add(relDir ? `cd ${relDir} && mvn test` : "mvn test");
       } else if (entry.name === "build.gradle" || entry.name === "build.gradle.kts") {
         packages.push({ kind: "gradle", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
-        if (relDir === "") {
-          verifyCommands.add(fs.existsSync(path.join(repoRoot, "gradlew")) ? "./gradlew test" : "gradle test");
-        }
+        const gradleCmd = fs.existsSync(path.join(absDir, "gradlew")) ? "./gradlew test" : "gradle test";
+        verifyCommands.add(relDir ? `cd ${relDir} && ${gradleCmd}` : gradleCmd);
       } else if (entry.name.endsWith(".csproj")) {
         packages.push({
           kind: "dotnet",
@@ -153,7 +156,7 @@ function findManifests(repoRoot) {
           manifest: relFile,
           name: entry.name.replace(/\.csproj$/, ""),
         });
-        verifyCommands.add("dotnet test");
+        verifyCommands.add(relDir ? `cd ${relDir} && dotnet test` : "dotnet test");
       } else if (entry.name === "CMakeLists.txt") {
         const text = fs.readFileSync(absFile, "utf8");
         const projMatch = text.match(/project\s*\(\s*([A-Za-z0-9_.-]+)/i);
@@ -163,11 +166,11 @@ function findManifests(repoRoot) {
           manifest: relFile,
           name: projMatch ? projMatch[1] : path.basename(absDir),
         });
+        verifyCommands.add(relDir ? `cd ${relDir} && ctest --test-dir build --output-on-failure` : "ctest --test-dir build --output-on-failure");
       } else if (entry.name === "Gemfile") {
         packages.push({ kind: "ruby", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
-        if (relDir === "") {
-          verifyCommands.add(fs.existsSync(path.join(repoRoot, "spec")) ? "bundle exec rspec" : "bundle exec rake test");
-        }
+        const rbCmd = fs.existsSync(path.join(absDir, "spec")) ? "bundle exec rspec" : "bundle exec rake test";
+        verifyCommands.add(relDir ? `cd ${relDir} && ${rbCmd}` : rbCmd);
       } else if (entry.name === "composer.json") {
         try {
           const pkg = JSON.parse(fs.readFileSync(absFile, "utf8"));
@@ -177,9 +180,8 @@ function findManifests(repoRoot) {
             manifest: relFile,
             name: String(pkg.name || path.basename(absDir)),
           });
-          if (relDir === "") {
-            verifyCommands.add(pkg.scripts?.test ? "composer test" : "vendor/bin/phpunit");
-          }
+          const phpCmd = pkg.scripts?.test ? "composer test" : "vendor/bin/phpunit";
+          verifyCommands.add(relDir ? `cd ${relDir} && ${phpCmd}` : phpCmd);
           for (const a of parseComposerAliases(absFile, relFile, relDir)) {
             tsconfigAliases.push({ manifest: a.manifest, prefix: a.prefix, target: a.target });
           }
@@ -195,10 +197,10 @@ function findManifests(repoRoot) {
           manifest: relFile,
           name: nameMatch ? nameMatch[1] : path.basename(absDir),
         });
-        if (relDir === "") verifyCommands.add("swift test");
+        verifyCommands.add(relDir ? `cd ${relDir} && swift test` : "swift test");
       } else if (entry.name === "build.zig") {
         packages.push({ kind: "zig", path: relDir || ".", manifest: relFile, name: path.basename(absDir) });
-        if (relDir === "") verifyCommands.add("zig build test");
+        verifyCommands.add(relDir ? `cd ${relDir} && zig build test` : "zig build test");
       } else if (entry.name === "tsconfig.json") {
         for (const a of parseTsconfigAliases(absFile, relFile, relDir)) {
           tsconfigAliases.push({ manifest: a.manifest, prefix: a.prefix, target: a.target });
@@ -213,7 +215,16 @@ function findManifests(repoRoot) {
 
 function moduleBucketFor(relPath) {
   const parts = relPath.split("/");
-  // Group crates/<crate>/src/<mod>/... -> crates/<crate>/src/<mod>
+  // Handle JVM source roots (e.g. src/main/java/com/acme/billing/Foo.java -> src/main/java/com/acme/billing)
+  const jvmMatch = relPath.match(/^((?:.*\/)?src\/(?:main|commonMain)\/(?:java|kotlin))\/(.+)$/);
+  if (jvmMatch) {
+    const root = jvmMatch[1];
+    const subParts = jvmMatch[2].split("/");
+    const dirParts = subParts.slice(0, -1);
+    if (dirParts.length >= 3) return `${root}/${dirParts.slice(0, 3).join("/")}`;
+    if (dirParts.length > 0) return `${root}/${dirParts.join("/")}`;
+    return root;
+  }
   const srcIdx = parts.indexOf("src");
   if (srcIdx !== -1 && srcIdx + 1 < parts.length) {
     if (srcIdx + 2 < parts.length) {
@@ -273,7 +284,11 @@ export function runDiscover(cfg) {
         base === "lib.rs" ||
         base === "index.ts" ||
         base === "index.tsx" ||
+        base === "index.js" ||
+        base === "index.mjs" ||
         base === "__init__.py" ||
+        base === "doc.go" ||
+        base === "package-info.java" ||
         base === "root.zig" ||
         base === "lib.zig" ||
         base === "index.php")

@@ -9,6 +9,8 @@ import path from "node:path";
 import { normalizeRelPath } from "../core/config.mjs";
 
 const ROOT_DOC_NAMES = ["README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "ARCHITECTURE.md"];
+const PACKAGE_DOC_NAMES = new Set(["README.md", "AGENTS.md", "CLAUDE.md"]);
+const FILE_EXT_RE = /\.[a-z0-9]{1,8}$/i;
 
 function collectDocFiles(cfg) {
   const found = new Set();
@@ -19,27 +21,32 @@ function collectDocFiles(cfg) {
     }
   }
 
-  const docsDir = path.join(cfg.repoRoot, "docs");
-  if (fs.existsSync(docsDir) && fs.statSync(docsDir).isDirectory()) {
-    function walk(dir) {
-      let entries;
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        const abs = path.join(dir, entry.name);
-        const rel = normalizeRelPath(path.relative(cfg.repoRoot, abs));
-        if (entry.isDirectory()) {
-          if (!cfg.isIgnored(`${rel}/`)) walk(abs);
-        } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md") && !cfg.isIgnored(rel)) {
+  function walk(dir, depth, insideDocs) {
+    if (!insideDocs && depth > 3) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const abs = path.join(dir, entry.name);
+      const rel = normalizeRelPath(path.relative(cfg.repoRoot, abs));
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "target") continue;
+        if (!cfg.isIgnored(`${rel}/`)) {
+          walk(abs, depth + 1, insideDocs || (depth === 0 && entry.name === "docs"));
+        }
+      } else if (entry.isFile() && !cfg.isIgnored(rel)) {
+        if (insideDocs && entry.name.toLowerCase().endsWith(".md")) {
+          found.add(rel);
+        } else if (depth > 0 && PACKAGE_DOC_NAMES.has(entry.name)) {
           found.add(rel);
         }
       }
     }
-    walk(docsDir);
   }
+  walk(cfg.repoRoot, 0, false);
 
   return [...found].sort();
 }
@@ -119,14 +126,14 @@ export function detectDocDrift(cfg, { maxFindings = 100 } = {}) {
         }
       }
 
-      // 2. Backticked repo-relative paths anchored to a real top-level directory
+      // 2. Backticked repo-relative file paths (anchored to a real top-level dir & ending in a file extension)
       const tickRe = /`([^`\n]+)`/g;
       let tm;
       while ((tm = tickRe.exec(line)) !== null) {
         const raw = tm[1].trim();
         if (/\s/.test(raw) || !raw.includes("/")) continue;
         const cleaned = cleanPathToken(raw);
-        if (!cleaned) continue;
+        if (!cleaned || !FILE_EXT_RE.test(cleaned)) continue;
         const norm = normalizeRelPath(cleaned);
         const firstSeg = norm.split("/")[0];
         if (!topDirs.has(firstSeg)) continue;

@@ -21,6 +21,7 @@ Group reported issues clearly:
 - **Dead or unused waivers (`dead_waiver`, `unused_waiver`):** a waiver targets a deleted file or no longer suppresses any violation—safe candidate to prune so waivers never accumulate stale noise.
 - **Unowned directories (`unowned_files`):** new modules/folders containing non-test source files not claimed by any component (hand off to `/clarity sync`).
 - **Orphaned or stale open ledger findings (`orphaned_finding`, `stale_finding`):** open findings pointing at deleted files or files modified since the last evaluation.
+- **Broken documentation references (`broken_doc_ref`):** broken local Markdown links or broken file-extension backtick paths in repo/package docs (hand off to `/clarity align`).
 
 ## Step 3: Offer targeted repairs (never mutate silently)
 
@@ -29,3 +30,4 @@ For each category found, propose the exact minimal repair and wait for user appr
 - Fix broken rule references or remove deleted component globs.
 - Point new unowned modules or directory reorganizations to `/clarity sync`.
 - Close orphaned ledger findings whose files were deleted (`clarity ledger update <ID> --status fixed --note "Target file removed"`), or re-verify stale open findings with `clarity audit`.
+- Hand off broken documentation references to `/clarity align`.

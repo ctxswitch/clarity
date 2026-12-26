@@ -2,7 +2,7 @@
 
 Split mixed-concern modules along clear responsibility boundaries, move misplaced code and split writers back to their single owner, break component dependency cycles, and align flat directories to declared layers—while preserving exact external behavior.
 
-*(Boundary fence: `split` owns **structural separation and ownership placement**. To merge over-split sibling files or sibling cycles, use [defrag.md](defrag.md); to consolidate duplicated logic with no ownership leak, use [extract.md](extract.md); to delete unnecessary wrappers or flatten control flow, use [simplify.md](simplify.md); to improve naming, signatures, comments, or error context, use [polish.md](polish.md).)*
+*(Boundary fence: `split` owns **structural separation and ownership placement**. To merge over-split sibling files or sibling cycles, use [defrag.md](defrag.md); to consolidate duplicated logic with no ownership leak, use [extract.md](extract.md); to delete unnecessary wrappers or flatten control flow, use [simplify.md](simplify.md); to improve naming, signatures, or error context, use [polish.md](polish.md); to align comments and docs with code, use [align.md](align.md). Over-correction guard: never split a cohesive linear flow purely for line count or create circular sibling imports.)*
 
 ## Step 1: Load anti-patterns, boundaries, open ledger, and baseline
 

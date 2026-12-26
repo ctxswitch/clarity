@@ -2,6 +2,17 @@
 
 Load this before evaluating code (`audit`) and immediately before refactoring (`split`, `defrag`, `simplify`, `extract`, `polish`, `align`). Focus on ownership, modularity, correctness, duplication, simplicity, human comprehension, and documentation/comment truth—never chase arbitrary line counts or formatting trivia.
 
+## Paired-Pole Guardrails (Anti-Oscillation)
+
+Every Clarity judgment sits between two failure modes. Before applying any change, verify you are not swinging past the sweet spot into the opposite pole:
+
+| Axis | Under-correction (neglect) | Over-correction (dogma) | Sweet-spot criterion |
+|---|---|---|---|
+| `split` ↔ `defrag` | Mixed-concern monoliths, cross-layer leaks, or split writers | Shattering one linear flow into circular siblings or micro-files for line count | Split only along one-way ownership/layer seams; merge circular siblings and forwarding stubs |
+| `extract` ↔ `simplify` | Drifting copies of the same business/validation/parsing rule | Mode-flagged premature abstraction or single-caller wrappers | Extract only when 2+ callers share the same semantic contract without mode flags; delete 1-caller indirection |
+| `polish` ↔ `align` | Opaque signatures, bare errors, or lying comments/docs | Gratuitous renaming churn or narration comments restating clear code | Change names/signatures only when they hide intent or cause errors; keep only comments explaining non-obvious *why* |
+| `audit` calibration | Rubber-stamping real boundary leaks or bugs | Padding low-value nits or penalizing cohesive files for length | Rate confirmed defects on real engineering impact; a clean `4/4` is a valid outcome |
+
 ## The Five Diagnostic Tests
 
 Run these concrete tests on every non-trivial module, type, or function in scope:
@@ -14,12 +25,12 @@ Run these concrete tests on every non-trivial module, type, or function in scope
    If there is only one caller/implementation and no real boundary, polymorphism, or test-double need, the abstraction is unnecessary.
 3. **The Change-Impact Trace (Coupling & Duplication)**
    *If one business rule changes, how many files or layers must change in lockstep?*
-   Shotgun edits across 4+ files for a single concept indicate leaked ownership or duplicated logic.
+   Shotgun edits across multiple unrelated files for a single concept indicate leaked ownership or duplicated logic.
 4. **The Cold-Read Hop Count (Locality of Behavior)**
-   *Starting from the entrypoint, how many files or wrapper functions must a human open to see what actually happens?*
-   More than ~3 hops of pure pass-through plumbing before reaching real logic is a structural or indirection defect.
+   *Starting from the entrypoint, how many pass-through files or wrappers must a human open before reaching real logic?*
+   Multi-hop forwarding layers with no invariant or abstraction value are indirection defects.
 5. **The 2am Human Read Test (Human Maintainability)**
-   *If a tired engineer who didn't write this opens it at 2am during an incident, can they grasp the happy path in 30 seconds, see why non-obvious guards exist, trace it without holding >4 mutable variables/preconditions in their head, and diagnose a failure from its error message?*
+   *If a tired engineer who didn't write this opens it at 2am during an incident, can they follow the happy path quickly, see why non-obvious guards exist, hold the local state in their head, and diagnose a failure from its error message?*
 
 ## Concrete Anti-Patterns to Flag
 
@@ -34,27 +45,27 @@ Run these concrete tests on every non-trivial module, type, or function in scope
 - **Component dependency cycles:** Circular imports between declared components (`A -> B -> A`).
 - **Mixed-concern sprawl:** A single file accumulating genuinely unrelated responsibilities (judged by cohesion and human mental model, **never** by raw line count alone).
 - **Flat-folder layer mismatch:** Multiple declared architectural layers dumped flat in one folder, hiding layer boundaries and causing sibling coupling.
-- **Premature fragmentation / excessive splitting:** Shattering a cohesive linear workflow or single type (`impl Foo` across 4+ files) into tiny sibling files purely for a line-count cap—creating mutual sibling import cycles (`a <-> b`), standalone micro-file re-export stubs, or `super::` ping-pong that destroys top-to-bottom human reading flow.
+- **Premature fragmentation / excessive splitting:** Shattering a cohesive linear workflow or single type (e.g., splitting one type's inherent methods across 3+ files) into tiny sibling files purely for a line-count cap—creating mutual sibling import cycles (`a <-> b`), standalone re-export stubs, or sibling ping-pong that destroys top-to-bottom human reading flow.
 
 ### 3. Correctness & Reliability (`correctness` — Code Health)
-- **Logic & parser edge-case bugs:** Fragile substring matches causing false positives, bracket/parser bugs dropping real cases, ignored config/alias paths, or broken invariant guards.
-- **Uncaught errors & silent swallowing:** Synchronous entrypoints letting async rejections escape, empty `catch` blocks hiding real failures, or unchecked error returns.
+- **Logic & parser edge-case bugs:** Fragile matching causing false positives, parser/boundary bugs dropping real cases, ignored config/alias paths, or broken invariant guards.
+- **Uncaught errors & silent swallowing:** Unhandled async rejections, empty `catch` blocks hiding real failures, or unchecked error returns.
 - **Concurrency & ordering hazards:** Unprotected shared state races, lock-order inversions, or broken shutdown/cleanup paths.
 
 ### 4. Unnecessary Duplication (`duplication` — Code Health)
 - **Copy-pasted control flow:** Repeated retry loops, pagination, auth checks, path resolution, error mapping, or transaction boilerplate across sibling handlers/modules.
 - **Parallel state machines / dual parsers:** Two components or entry paths independently deriving or validating the same schema/state.
-- **Re-inventing existing primitives:** Hand-rolling parsing, shutdown, retry, or utility logic already provided by workspace crates/packages or stdlib.
+- **Re-inventing existing primitives:** Hand-rolling parsing, shutdown, retry, or utility logic already provided by workspace packages or stdlib.
 
 ### 5. Complexity & Over-Engineering (`simplicity` — Code Health)
 - **Speculative abstractions:** Traits/interfaces, factories, registries, or generic parameters built for a hypothetical second implementation that does not exist.
 - **Pass-through ceremony:** Wrapper structs, service facades, inline pass-through re-exports, or single-line forwarding methods that add a layer without enforcing an invariant or hiding complexity.
-- **Config/flag bloat & zombie code:** Knobs, feature flags, dead struct fields, unreferenced internal files (`dead_code_signals.unreferenced_files`), or zero-caller exported functions (`dead_code_signals.unused_exports`) left behind after refactors.
-- **Unnecessary work & tangled control flow:** N+1 queries, repeated allocations/clones in hot loops, deep nesting (`if` inside `for` inside `match`) where early returns simplify the flow, mutually exclusive `Option` fields instead of a clean enum/state type, or locks/channels where plain ownership suffices.
+- **Config/flag bloat & dead code:** Unused knobs, feature flags, dead fields, unreferenced internal modules (verified via `neighbors` / native compiler or linter dead-code checks), or unreachable branches left behind after refactors.
+- **Unnecessary work & tangled control flow:** N+1 queries, repeated allocations in hot loops, deep nesting where early returns simplify the flow, mutually exclusive optional fields instead of a clean tagged/state type, or locks/channels where plain ownership suffices.
 
 ### 6. Human Maintainability (`maintainability` — Code Health)
-- **Working-memory overload:** Functions juggling >4 simultaneous mutable locals, flags, or implicit preconditions ("caller must have validated X first").
-- **Opaque signatures & dishonest names:** Positional tuples (`(String, String, String)`), mystery booleans (`sync(true, false)`), generic names (`process`, `handle`, `data`), or `get_*`/`check_*` functions with hidden side effects.
+- **Working-memory overload:** Functions juggling too many simultaneous mutable locals, flags, or implicit preconditions ("caller must have validated X first").
+- **Opaque signatures & dishonest names:** Positional multi-string tuples, mystery booleans (`sync(true, false)`), generic names (`process`, `handle`, `data`), or read-named functions with hidden side effects.
 - **Buried happy path & dense over-compression:** Dense chained closures, opaque macros, cryptic one-liners written to save lines, or heavy upfront plumbing hiding what a function actually does.
 - **Poor incident diagnosability:** Bare errors losing entity/operation/cause context, or silent fallbacks with zero diagnostic signal.
 

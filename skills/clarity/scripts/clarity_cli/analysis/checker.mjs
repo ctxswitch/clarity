@@ -2,9 +2,8 @@
  * Deterministic boundary, dependency-graph, and fragmentation checker.
  */
 
-import { analyzeFile, loadTsconfigAliases } from "./analyzers.mjs";
+import { analyzeFile, loadProjectResolvers } from "./analyzers.mjs";
 import { globMatch } from "../core/config.mjs";
-import { detectDeadCode } from "./dead_code.mjs";
 import { detectDocDrift } from "./docs.mjs";
 import { collectTargetFiles, relativeCandidates, walkRepoFiles } from "./files.mjs";
 import { detectFragmentation, findCycles } from "./fragmentation.mjs";
@@ -43,7 +42,15 @@ function importMatchesForbidden(cfg, imp, rule) {
   if (rule.includes("*") || rule.includes("?")) {
     return globMatch(imp.specifier, rule);
   }
-  return imp.specifier.includes(rule);
+  const spec = imp.specifier;
+  return (
+    spec === rule ||
+    spec === `cargo:${rule}` ||
+    spec.startsWith(`${rule}/`) ||
+    spec.startsWith(`${rule}::`) ||
+    spec.startsWith(`${rule}.`) ||
+    spec.startsWith(`${rule}\\`)
+  );
 }
 
 export function checkSingleFile(cfg, analysis, { applyWaivers = true } = {}) {
@@ -135,7 +142,7 @@ export function computeNeighbors(cfg, targetAnalyses, tsAliases) {
 
 export function runCheck(cfg, opts = {}) {
   const { files, scope } = collectTargetFiles(cfg, opts);
-  const tsAliases = loadTsconfigAliases(cfg.repoRoot);
+  const tsAliases = loadProjectResolvers(cfg.repoRoot);
   const byComponent = {};
   const fileMetrics = {};
   const violations = [];
@@ -218,7 +225,6 @@ export function runCheck(cfg, opts = {}) {
   if (opts.includeGraph) {
     result.dependency_graph = { edges, cycles };
     if (opts.scanAll) {
-      result.dead_code_signals = detectDeadCode(cfg, analyses);
       result.doc_drift = detectDocDrift(cfg);
     }
   }

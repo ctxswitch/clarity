@@ -55,15 +55,15 @@ export function analyzeFile(repoRoot, relPath, projectAliases = []) {
   const ext = path.extname(absPath).toLowerCase();
   if (ext === ".rs") return analyzeRust(absPath, norm);
   if (TS_EXTENSIONS.has(ext)) return analyzeTs(absPath, norm, projectAliases);
-  if (ext === ".go") return analyzeGo(absPath, norm);
-  if (ext === ".py") return analyzePython(absPath, norm);
-  if (ext === ".java") return analyzeJava(absPath, norm);
-  if (KOTLIN_EXTENSIONS.has(ext)) return analyzeKotlin(absPath, norm);
-  if (ext === ".cs") return analyzeCSharp(absPath, norm);
-  if (C_FAMILY_EXTENSIONS.has(ext)) return analyzeCFamily(repoRoot, absPath, norm);
+  if (ext === ".go") return analyzeGo(absPath, norm, projectAliases);
+  if (ext === ".py") return analyzePython(repoRoot, absPath, norm, projectAliases);
+  if (ext === ".java") return analyzeJava(repoRoot, absPath, norm, projectAliases);
+  if (KOTLIN_EXTENSIONS.has(ext)) return analyzeKotlin(repoRoot, absPath, norm, projectAliases);
+  if (ext === ".cs") return analyzeCSharp(repoRoot, absPath, norm, projectAliases);
+  if (C_FAMILY_EXTENSIONS.has(ext)) return analyzeCFamily(repoRoot, absPath, norm, projectAliases);
   if (ext === ".rb") return analyzeRuby(repoRoot, absPath, norm);
   if (ext === ".php") return analyzePhp(absPath, norm, projectAliases);
-  if (ext === ".swift") return analyzeSwift(absPath, norm);
+  if (ext === ".swift") return analyzeSwift(absPath, norm, projectAliases);
   if (ext === ".zig") return analyzeZig(absPath, norm);
   return null;
 }
@@ -99,14 +99,15 @@ export const SKIP_DIRS = new Set([
 export function parseTsconfigAliases(absFile, relFile, relDir) {
   const out = [];
   try {
-    const raw = fs.readFileSync(absFile, "utf8").replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
+    const raw = stripCCommentsPreserveLines(fs.readFileSync(absFile, "utf8")).replace(/,\s*([}\]])/g, "$1");
     const parsed = JSON.parse(raw);
+    const baseUrl = parsed?.compilerOptions?.baseUrl || "";
     const pathsObj = parsed?.compilerOptions?.paths || {};
     for (const [alias, targets] of Object.entries(pathsObj)) {
       if (Array.isArray(targets) && targets.length > 0) {
         const prefix = alias.replace(/\*$/, "");
         const targetBase = normalizeRelPath(
-          path.posix.join(relDir || ".", String(targets[0]).replace(/\*$/, "")),
+          path.posix.join(relDir || ".", baseUrl, String(targets[0]).replace(/\*$/, "")),
         );
         out.push({ kind: "ts", manifest: relFile, scopeDir: relDir || "", prefix, target: targetBase });
       }
@@ -135,7 +136,7 @@ export function parseComposerAliases(absFile, relFile, relDir) {
   return out;
 }
 
-export function loadTsconfigAliases(repoRoot) {
+export function loadProjectResolvers(repoRoot) {
   const aliases = [];
   function walk(absDir, depth) {
     if (depth > 4) return;
@@ -147,15 +148,53 @@ export function loadTsconfigAliases(repoRoot) {
     }
     const relDir = normalizeRelPath(path.relative(repoRoot, absDir));
     for (const entry of entries) {
+      const full = path.join(absDir, entry.name);
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-        walk(path.join(absDir, entry.name), depth + 1);
-      } else if (entry.isFile() && entry.name === "tsconfig.json") {
-        const relFile = relDir ? `${relDir}/tsconfig.json` : "tsconfig.json";
-        aliases.push(...parseTsconfigAliases(path.join(absDir, entry.name), relFile, relDir));
-      } else if (entry.isFile() && entry.name === "composer.json") {
-        const relFile = relDir ? `${relDir}/composer.json` : "composer.json";
-        aliases.push(...parseComposerAliases(path.join(absDir, entry.name), relFile, relDir));
+        // Collect JVM source roots, C/C++ include roots, and Swift Sources/<Target> roots
+        if (entry.name === "include") {
+          aliases.push({ kind: "c_include", manifest: "", scopeDir: relDir || "", prefix: "", target: relDir ? `${relDir}/include` : "include" });
+        }
+        if (entry.name === "java" || entry.name === "kotlin") {
+          const cand = relDir ? `${relDir}/${entry.name}` : entry.name;
+          if (/(?:^|\/)src\/(?:main|commonMain)\/(?:java|kotlin)$/.test(cand)) {
+            aliases.push({ kind: "jvm", manifest: "", scopeDir: "", prefix: "", target: cand });
+          }
+        }
+        walk(full, depth + 1);
+      } else if (entry.isFile()) {
+        const relFile = relDir ? `${relDir}/${entry.name}` : entry.name;
+        if (entry.name === "tsconfig.json") {
+          aliases.push(...parseTsconfigAliases(full, relFile, relDir));
+        } else if (entry.name === "composer.json") {
+          aliases.push(...parseComposerAliases(full, relFile, relDir));
+        } else if (entry.name === "go.mod") {
+          try {
+            const m = fs.readFileSync(full, "utf8").match(/^\s*module\s+(\S+)/m);
+            if (m) aliases.push({ kind: "go", manifest: relFile, scopeDir: relDir || "", prefix: m[1], target: relDir || "" });
+          } catch {}
+        } else if (entry.name === "pyproject.toml" || entry.name === "setup.py") {
+          aliases.push({ kind: "python", manifest: relFile, scopeDir: relDir || "", prefix: "", target: relDir || "" });
+          if (fs.existsSync(path.join(absDir, "src"))) {
+            aliases.push({ kind: "python", manifest: relFile, scopeDir: relDir || "", prefix: "", target: relDir ? `${relDir}/src` : "src" });
+          }
+        } else if (entry.name.endsWith(".csproj")) {
+          try {
+            const xml = fs.readFileSync(full, "utf8");
+            const ns = xml.match(/<RootNamespace>([^<]+)<\/RootNamespace>/)?.[1]?.trim() || entry.name.replace(/\.csproj$/, "");
+            if (ns) aliases.push({ kind: "csharp", manifest: relFile, scopeDir: relDir || "", prefix: ns, target: relDir || "" });
+          } catch {}
+        } else if (entry.name === "Package.swift") {
+          const sourcesDir = path.join(absDir, "Sources");
+          if (fs.existsSync(sourcesDir) && fs.statSync(sourcesDir).isDirectory()) {
+            for (const sub of fs.readdirSync(sourcesDir, { withFileTypes: true })) {
+              if (sub.isDirectory() && !sub.name.startsWith(".")) {
+                const targetPath = relDir ? `${relDir}/Sources/${sub.name}` : `Sources/${sub.name}`;
+                aliases.push({ kind: "swift", manifest: relFile, scopeDir: relDir || "", prefix: sub.name, target: targetPath });
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -163,6 +202,8 @@ export function loadTsconfigAliases(repoRoot) {
   aliases.sort((a, b) => b.scopeDir.length - a.scopeDir.length || b.prefix.length - a.prefix.length);
   return aliases;
 }
+
+export const loadTsconfigAliases = loadProjectResolvers;
 
 // --- TypeScript / JavaScript ------------------------------------------------
 
@@ -201,7 +242,7 @@ function analyzeTs(absPath, norm, tsAliases = []) {
     return { relPath: norm, language: "typescript", isTestFile: true, totalLoc: lines.length, nonTestLoc: 0, imports: [] };
   }
 
-  const cleaned = stripCCommentsPreserveLines(text);
+  const cleaned = stripCCommentsPreserveLines(text, { blankTemplateStrings: true });
   const imports = [];
   for (const m of cleaned.matchAll(TS_IMPORT_RE)) {
     const spec = m[1] || m[2];
@@ -225,17 +266,33 @@ const GO_SINGLE_IMPORT_RE = /^\s*import\s+(?:[A-Za-z0-9_.]+\s+)?"([^"]+)"/gm;
 const GO_BLOCK_IMPORT_RE = /\bimport\s*\(([\s\S]*?)\)/g;
 const GO_QUOTED_RE = /"([^"]+)"/g;
 
-function analyzeGo(absPath, norm) {
+function resolveGoImport(spec, aliases = []) {
+  for (const a of aliases) {
+    if (a.kind !== "go" || !a.prefix) continue;
+    if (spec === a.prefix || spec.startsWith(`${a.prefix}/`)) {
+      const rest = spec === a.prefix ? "" : spec.slice(a.prefix.length + 1);
+      return normalizeRelPath(a.target ? (rest ? `${a.target}/${rest}` : a.target) : rest);
+    }
+  }
+  return null;
+}
+
+function analyzeGo(absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
   if (norm.endsWith("_test.go")) {
     return { relPath: norm, language: "go", isTestFile: true, totalLoc: lines.length, nonTestLoc: 0, imports: [] };
   }
 
-  const cleaned = stripCCommentsPreserveLines(text);
+  const cleaned = stripCCommentsPreserveLines(text, { blankTemplateStrings: true });
   const imports = [];
   for (const m of cleaned.matchAll(GO_SINGLE_IMPORT_RE)) {
-    imports.push({ specifier: m[1], line: lineNumberAt(cleaned, m.index), resolvedPath: null, isLocal: false });
+    imports.push({
+      specifier: m[1],
+      line: lineNumberAt(cleaned, m.index),
+      resolvedPath: resolveGoImport(m[1], aliases),
+      isLocal: false,
+    });
   }
   for (const block of cleaned.matchAll(GO_BLOCK_IMPORT_RE)) {
     const innerStart = block.index + block[0].indexOf("(") + 1;
@@ -243,7 +300,7 @@ function analyzeGo(absPath, norm) {
       imports.push({
         specifier: q[1],
         line: lineNumberAt(cleaned, innerStart + q.index),
-        resolvedPath: null,
+        resolvedPath: resolveGoImport(q[1], aliases),
         isLocal: false,
       });
     }
@@ -272,7 +329,26 @@ function resolvePythonRelative(fromRel, dots, mod) {
   return kept.join("/");
 }
 
-function analyzePython(absPath, norm) {
+function resolvePythonAbsolute(repoRoot, mod, aliases = []) {
+  if (!mod || !repoRoot) return null;
+  const relMod = mod.replaceAll(".", "/");
+  const roots = new Set([""]);
+  for (const a of aliases) {
+    if (a.kind === "python") roots.add(a.target || "");
+  }
+  for (const r of roots) {
+    const base = normalizeRelPath(r ? `${r}/${relMod}` : relMod);
+    if (
+      fs.existsSync(path.join(repoRoot, `${base}.py`)) ||
+      fs.existsSync(path.join(repoRoot, base, "__init__.py"))
+    ) {
+      return base;
+    }
+  }
+  return null;
+}
+
+function analyzePython(repoRoot, absPath, norm, aliases = []) {
   const text = fs.readFileSync(absPath, "utf8");
   const lines = splitLines(text);
   if (isPythonTestFile(norm)) {
@@ -293,7 +369,7 @@ function analyzePython(absPath, norm) {
       imports.push({
         specifier: spec,
         line: i + 1,
-        resolvedPath: dots ? resolvePythonRelative(norm, dots, mod) : null,
+        resolvedPath: dots ? resolvePythonRelative(norm, dots, mod) : resolvePythonAbsolute(repoRoot, mod, aliases),
         isLocal: false,
       });
       continue;
@@ -303,7 +379,12 @@ function analyzePython(absPath, norm) {
       for (const part of impMatch[1].split(",")) {
         const mod = part.trim().split(/\s+/)[0];
         if (mod && /^[A-Za-z0-9_.]+$/.test(mod)) {
-          imports.push({ specifier: mod, line: i + 1, resolvedPath: null, isLocal: false });
+          imports.push({
+            specifier: mod,
+            line: i + 1,
+            resolvedPath: resolvePythonAbsolute(repoRoot, mod, aliases),
+            isLocal: false,
+          });
         }
       }
     }

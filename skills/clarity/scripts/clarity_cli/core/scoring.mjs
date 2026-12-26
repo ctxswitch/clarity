@@ -1,11 +1,14 @@
 /**
- * Deterministic 1-4 median rating calculation from P0-P3 findings across all 7 categories.
+ * Deterministic 1-4 monotonic severity rating across all 7 categories.
  *
- * Scale (4 = best, 1 = worst):
- *   P0 -> 1 (critical boundary break, cycle, or data-integrity/correctness bug)
- *   P1 -> 2 (material structural, code-health, or false-truth documentation defect)
- *   P2 -> 3 (minor cleanup, comment hygiene, or local polish)
- *   P3 -> 4 (informational note; 0 findings also rates 4)
+ * Scale (4 = best, 1 = worst) — worst open severity floor (min):
+ *   any P0 -> 1 (critical boundary break, cycle, or correctness/data-integrity bug)
+ *   any P1 -> 2 (material structural, code-health, or false-truth documentation defect)
+ *   any P2 -> 3 (minor cleanup, comment hygiene, or local polish)
+ *   P3 / 0 -> 4 (clean or informational note only)
+ *
+ * Strictly monotonic: adding minor P3 notes can never mask a P0, and fixing
+ * findings can never lower a rating.
  */
 
 export const STRUCTURE_CATEGORIES = ["ownership", "modularity"];
@@ -16,6 +19,8 @@ export const ALL_CATEGORIES = [
   ...HEALTH_CATEGORIES,
   ...DOCUMENTATION_CATEGORIES,
 ];
+export const VALID_CATEGORIES = new Set(ALL_CATEGORIES);
+export const VALID_SEVERITIES = new Set(["P0", "P1", "P2", "P3"]);
 
 export const SEVERITY_RATING = {
   P0: 1,
@@ -35,15 +40,18 @@ export function normalizeCategory(raw) {
   return LEGACY_CATEGORY_MAP[key] || key;
 }
 
-export function medianRating(severities) {
+export function worstSeverityRating(severities) {
   if (!severities || severities.length === 0) return 4;
-  const values = severities
-    .map((s) => SEVERITY_RATING[String(s || "P2").toUpperCase()] ?? 3)
-    .sort((a, b) => a - b);
-  const mid = Math.floor(values.length / 2);
-  if (values.length % 2 === 1) return values[mid];
-  return Math.floor((values[mid - 1] + values[mid]) / 2);
+  let worst = 4;
+  for (const s of severities) {
+    const val = SEVERITY_RATING[String(s || "P2").toUpperCase()] ?? 3;
+    if (val < worst) worst = val;
+  }
+  return worst;
 }
+
+// Retained as alias for backward compatibility with callers/tests importing medianRating
+export const medianRating = worstSeverityRating;
 
 export function computeScore(findings) {
   const countsByCategory = {};
@@ -73,14 +81,14 @@ export function computeScore(findings) {
   const categories = {};
   for (const cat of ALL_CATEGORIES) {
     categories[cat] = {
-      rating: medianRating(severitiesByCategory[cat]),
+      rating: worstSeverityRating(severitiesByCategory[cat]),
       max: 4,
       counts: countsByCategory[cat],
     };
   }
 
   return {
-    rating: medianRating(allSeverities),
+    rating: worstSeverityRating(allSeverities),
     max: 4,
     totals_by_severity: totalsBySeverity,
     categories,

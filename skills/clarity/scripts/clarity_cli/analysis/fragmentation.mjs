@@ -18,8 +18,12 @@ const BARREL_FILES = new Set([
   "lib.rs",
   "index.ts",
   "index.tsx",
+  "index.mts",
+  "index.cts",
   "index.js",
   "index.jsx",
+  "index.mjs",
+  "index.cjs",
   "__init__.py",
 ]);
 
@@ -84,10 +88,6 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
     const locs = nonBarrels.map((a) => a.nonTestLoc).sort((a, b) => a - b);
     const totalLoc = dirFiles.reduce((sum, a) => sum + a.nonTestLoc, 0);
     const medianLoc = locs[Math.floor(locs.length / 2)];
-    const microFiles = nonBarrels
-      .filter((a) => a.nonTestLoc <= 20)
-      .sort((a, b) => a.nonTestLoc - b.nonTestLoc || a.relPath.localeCompare(b.relPath))
-      .map((a) => `${path.posix.basename(a.relPath)} (${a.nonTestLoc})`);
     const tinyFiles = nonBarrels
       .filter((a) => a.nonTestLoc <= 60)
       .sort((a, b) => a.nonTestLoc - b.nonTestLoc || a.relPath.localeCompare(b.relPath))
@@ -125,8 +125,6 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
       .sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]));
     const splitImpls = splitImplEntries.map(([ty, files]) => `${ty} (${files.size} files)`);
 
-    const isShardedSmall = nonBarrels.length >= 4 && totalLoc <= 500 && siblingEdges.size >= 2;
-    const isMicroCluster = nonBarrels.length >= 4 && microFiles.length >= 2;
     const isDenseWeb = nonBarrels.length >= 5 && siblingEdges.size >= nonBarrels.length * 2;
 
     const reasons = [];
@@ -136,12 +134,6 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
     if (splitImpls.length > 0) {
       reasons.push(`inherent impl split across files: ${splitImpls.join(", ")}`);
     }
-    if (isShardedSmall) {
-      reasons.push(`${nonBarrels.length} files totaling ${totalLoc} LOC with sibling coupling`);
-    }
-    if (isMicroCluster) {
-      reasons.push(`${microFiles.length} micro-files (<=20 LOC): ${microFiles.slice(0, 4).join(", ")}`);
-    }
     if (isDenseWeb) {
       reasons.push(`dense sibling imports (${siblingEdges.size} edges across ${nonBarrels.length} files)`);
     }
@@ -150,12 +142,7 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
 
     const owner = cfg.ownerFor(nonBarrels[0].relPath);
     const splitWeight = splitImplEntries.reduce((sum, [, files]) => sum + files.size * 2, 0);
-    const weight =
-      siblingCycles.length * 12 +
-      splitWeight +
-      (isShardedSmall ? 6 : 0) +
-      (isMicroCluster ? 5 : 0) +
-      (isDenseWeb ? 4 : 0);
+    const weight = siblingCycles.length * 12 + splitWeight + (isDenseWeb ? 4 : 0);
 
     signals.push({
       dir,

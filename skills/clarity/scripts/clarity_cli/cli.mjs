@@ -147,7 +147,7 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
     }
     if (includeGraph && result.dependency_graph?.cycles.length) {
       for (const cyc of result.dependency_graph.cycles) {
-        console.log(`  [P1] (cycle) ${cyc.join(" -> ")}`);
+        console.log(`  [P0] (cycle) ${cyc.join(" -> ")}`);
       }
     }
     if (result.fragmentation_signals?.length) {

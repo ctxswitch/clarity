@@ -43,6 +43,8 @@ export function relativeCandidates(resolvedPath) {
     `${resolvedPath}/index.js`,
     `${resolvedPath}/index.mjs`,
     `${resolvedPath}/__init__.py`,
+    // Package-directory probe so Go/Swift/C# package imports match `<dir>/**` component globs
+    `${resolvedPath}/_`,
   ];
   if (parts.length > 2) {
     const parent = parts.slice(0, -1).join("/");

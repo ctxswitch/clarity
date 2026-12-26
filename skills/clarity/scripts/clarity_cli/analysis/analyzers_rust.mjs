@@ -5,12 +5,124 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const RUST_CFG_TEST_RE = /#\[\s*cfg\s*\([^)]*\btest\b[^)]*\)\s*\]/;
-const RUST_STR_OR_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/.*/g;
 const RUST_USE_RE = /\b(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/g;
-const RUST_MOD_RE = /\b(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*[;{]/g;
+const RUST_MOD_RE = /\b(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*([;{])/g;
 const RUST_EXTERN_RE = /\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const RUST_IMPL_RE = /^\s*(?:unsafe\s+)?impl\b([^{;]+)\{/gm;
+
+/**
+ * Strip Rust line comments, nested block comments, normal strings, raw strings (r#"..."#),
+ * and char literals while preserving exact line breaks so offsets and brace counts stay exact.
+ */
+export function stripRustCommentsAndStrings(text) {
+  const out = [];
+  const len = text.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    // Line comment
+    if (ch === "/" && next === "/") {
+      while (i < len && text[i] !== "\n") i += 1;
+      continue;
+    }
+
+    // Nested block comment
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (text[i] === "/" && text[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (text[i] === "*" && text[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          if (text[i] === "\n") out.push("\n");
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    // Raw string: r"...", r#"..."#, br#"..."#
+    if ((ch === "r" || (ch === "b" && next === "r")) && (text[i + (ch === "b" ? 2 : 1)] === "#" || text[i + (ch === "b" ? 2 : 1)] === '"')) {
+      const start = i;
+      let j = ch === "b" ? i + 2 : i + 1;
+      let hashes = 0;
+      while (j < len && text[j] === "#") {
+        hashes += 1;
+        j += 1;
+      }
+      if (j < len && text[j] === '"') {
+        j += 1;
+        const closing = `"${"#".repeat(hashes)}`;
+        const endIdx = text.indexOf(closing, j);
+        const stop = endIdx === -1 ? len : endIdx + closing.length;
+        for (let k = start; k < stop; k += 1) {
+          if (text[k] === "\n") out.push("\n");
+        }
+        out.push(" ");
+        i = stop;
+        continue;
+      }
+    }
+
+    // Normal or byte string
+    if (ch === '"' || (ch === "b" && next === '"')) {
+      if (ch === "b") i += 1;
+      i += 1;
+      while (i < len) {
+        if (text[i] === "\\") {
+          if (text[i + 1] === "\n") out.push("\n");
+          i += 2;
+          continue;
+        }
+        if (text[i] === "\n") out.push("\n");
+        if (text[i] === '"') {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out.push(" ");
+      continue;
+    }
+
+    // Char literal (avoid stripping lifetimes like `'a` or `'static`)
+    if (ch === "'") {
+      if (next === "\\" && i + 3 < len && text[i + 3] === "'") {
+        out.push(" ");
+        i += 4;
+        continue;
+      }
+      if (next && next !== "'" && next !== "\n" && text[i + 2] === "'") {
+        out.push(" ");
+        i += 3;
+        continue;
+      }
+    }
+
+    out.push(ch);
+    i += 1;
+  }
+
+  return out.join("");
+}
+
+function isRustCfgTestAttr(cleanedLine) {
+  const re = /#\[\s*cfg\s*\(([^)]*)\)\s*\]/g;
+  let m;
+  while ((m = re.exec(cleanedLine)) !== null) {
+    // Remove `not(...)` clauses before checking for positive `test` cfg predicate
+    const withoutNot = m[1].replace(/\bnot\s*\([^)]*\)/g, "");
+    if (/\btest\b/.test(withoutNot)) return true;
+  }
+  return false;
+}
 
 export function stripLeadingGenerics(str) {
   let s = str.trimStart();
@@ -61,12 +173,13 @@ function isRustTestFile(norm) {
 }
 
 export function rustTestLineMask(lines) {
+  const strippedLines = stripRustCommentsAndStrings(lines.join("\n")).split("\n");
   const mask = new Array(lines.length).fill(false);
   let pendingCfg = false;
   let braceDepth = 0;
 
   for (let i = 0; i < lines.length; i += 1) {
-    const cleaned = lines[i].replace(RUST_STR_OR_COMMENT_RE, "");
+    const cleaned = strippedLines[i] || "";
     const opens = (cleaned.match(/\{/g) || []).length;
     const closes = (cleaned.match(/\}/g) || []).length;
 
@@ -76,7 +189,7 @@ export function rustTestLineMask(lines) {
       continue;
     }
 
-    if (RUST_CFG_TEST_RE.test(cleaned)) pendingCfg = true;
+    if (isRustCfgTestAttr(cleaned)) pendingCfg = true;
 
     if (pendingCfg) {
       mask[i] = true;
@@ -174,21 +287,31 @@ export function analyzeRust(absPath, norm) {
   }
 
   const mask = rustTestLineMask(lines);
+  const strippedLines = stripRustCommentsAndStrings(lines.join("\n")).split("\n");
   let nonTestLoc = 0;
-  const codeLines = lines.map((line, idx) => {
+  const codeLines = lines.map((_, idx) => {
     if (mask[idx]) return "";
     nonTestLoc += 1;
-    return line.replace(/\/\/.*/, "");
+    return strippedLines[idx] || "";
   });
   const joined = codeLines.join("\n");
 
   const localMods = new Set();
-  for (const m of joined.matchAll(RUST_MOD_RE)) {
-    localMods.add(m[1]);
-  }
   const fileDir = path.posix.dirname(norm);
-
   const imports = [];
+  for (const m of joined.matchAll(RUST_MOD_RE)) {
+    const modName = m[1];
+    localMods.add(modName);
+    if (m[2] === ";") {
+      const resolvedPath = fileDir === "." ? modName : `${fileDir}/${modName}`;
+      imports.push({
+        specifier: `mod::${modName}`,
+        line: lineNumberAt(joined, m.index),
+        resolvedPath,
+        isLocal: true,
+      });
+    }
+  }
   for (const m of joined.matchAll(RUST_USE_RE)) {
     const line = lineNumberAt(joined, m.index);
     const rawSpec = m[1].replace(/\s+/g, " ").trim();

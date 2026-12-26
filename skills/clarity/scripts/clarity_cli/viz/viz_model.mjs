@@ -47,7 +47,7 @@ export function buildVisualizationModel(cfg, opts = {}) {
       component: compName,
       lang: analysis.language,
       loc: analysis.nonTestLoc,
-      is_entrypoint: comp ? comp.entrypoints.includes(rel) : false,
+      is_entrypoint: cfg.isEntrypoint(rel),
       violations: [],
       open_findings: [],
       in_sibling_cycle: false,

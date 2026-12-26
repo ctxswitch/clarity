@@ -187,6 +187,11 @@ export function loadBoundaries(repoRootOverride, configPathOverride) {
       return ignorePaths.some((pat) => globMatch(norm, pat));
     },
 
+    isEntrypoint(relPath) {
+      const norm = normalizeRelPath(relPath);
+      return components.some((c) => (c.entrypoints || []).some((pat) => globMatch(norm, pat)));
+    },
+
     ownerFor(relPath) {
       const norm = normalizeRelPath(relPath);
       let best = null;
