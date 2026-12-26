@@ -1,51 +1,51 @@
 /* ==========================================================================
-   Clarity — Architectural Precision Design System
-   Crisp alternating white / cool slate-mist bands, Schibsted Grotesk + Public Sans,
-   Blueprint Indigo accent (#2740c7), tight architectural hairline frames.
+   Clarity — Warm Architectural Charcoal Design System
+   Warm dark stone bands (#181715 / #201e1b), Schibsted Grotesk + Public Sans +
+   JetBrains Mono, warm ivory ink (#f4f0e8), periwinkle blueprint accent (#8fa4ff).
    ========================================================================== */
 
 :root {
   color-scheme: dark;
-  --bg: #0c1017;
-  --bg-tinted: #111722;
-  --surface: #141b27;
-  --surface-muted: #1b2434;
-  --surface-before: #121925;
+  --bg: #181715;
+  --bg-tinted: #201e1b;
+  --surface: #252320;
+  --surface-muted: #2f2c28;
+  --surface-before: #22201d;
 
-  --ink: #f1f5f9;
-  --ink-secondary: #c1cbd8;
-  --ink-muted: #92a0b2;
+  --ink: #f4f0e8;
+  --ink-secondary: #cdc6bb;
+  --ink-muted: #9e968b;
 
-  --border: rgba(241, 245, 249, 0.1);
-  --border-strong: rgba(241, 245, 249, 0.2);
-  --shadow-frame: 0 2px 6px rgba(0, 0, 0, 0.35), 0 20px 44px -18px rgba(0, 0, 0, 0.6);
-  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --border: rgba(244, 240, 232, 0.1);
+  --border-strong: rgba(244, 240, 232, 0.2);
+  --shadow-frame: 0 2px 6px rgba(10, 9, 8, 0.38), 0 20px 44px -18px rgba(10, 9, 8, 0.62);
+  --shadow-subtle: 0 1px 3px rgba(10, 9, 8, 0.32);
 
-  /* Clarity's own Blueprint Indigo + semantic signals */
-  --accent: #7c93ff;
-  --accent-hover: #9db0ff;
-  --accent-mark: #7c93ff;
-  --accent-soft: rgba(124, 147, 255, 0.14);
-  --accent-border: rgba(124, 147, 255, 0.34);
+  /* Clarity's blueprint accent + semantic signals calibrated for warm charcoal */
+  --accent: #8fa4ff;
+  --accent-hover: #adc0ff;
+  --accent-mark: #8fa4ff;
+  --accent-soft: rgba(143, 164, 255, 0.15);
+  --accent-border: rgba(143, 164, 255, 0.35);
 
   --danger: #fb7185;
-  --danger-bg: rgba(251, 113, 133, 0.12);
-  --danger-border: rgba(251, 113, 133, 0.32);
+  --danger-bg: rgba(251, 113, 133, 0.13);
+  --danger-border: rgba(251, 113, 133, 0.34);
 
   --warn: #fbbf24;
-  --warn-bg: rgba(251, 191, 36, 0.12);
-  --warn-border: rgba(251, 191, 36, 0.32);
+  --warn-bg: rgba(251, 191, 36, 0.13);
+  --warn-border: rgba(251, 191, 36, 0.34);
 
   --ok: #34d399;
-  --ok-bg: rgba(52, 211, 153, 0.12);
-  --ok-border: rgba(52, 211, 153, 0.32);
+  --ok-bg: rgba(52, 211, 153, 0.13);
+  --ok-border: rgba(52, 211, 153, 0.34);
 
-  --code-bg: #080b10;
-  --code-surface: #111722;
-  --code-ink: #eef2f7;
-  --code-muted: #909eb0;
-  --code-accent: #a5b8ff;
-  --code-border: rgba(241, 245, 249, 0.14);
+  --code-bg: #131210;
+  --code-surface: #1d1b18;
+  --code-ink: #f4f0e8;
+  --code-muted: #a69e92;
+  --code-accent: #adc0ff;
+  --code-border: rgba(244, 240, 232, 0.14);
 
   --font-display: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -266,7 +266,7 @@ button {
 }
 
 [data-theme="dark"] .header-cta {
-  color: #0c1017;
+  color: #181715;
 }
 
 .header-cta:hover {
@@ -397,7 +397,7 @@ button {
 }
 
 [data-theme="dark"] .btn-solid {
-  color: #0c1017;
+  color: #181715;
 }
 
 .btn-solid:hover {
@@ -759,7 +759,7 @@ button {
 }
 
 [data-theme="dark"] .inline-cmd-link:hover {
-  color: #0c1017;
+  color: #181715;
 }
 
 .drift-card h3 {
@@ -860,7 +860,7 @@ button {
 }
 
 [data-theme="dark"] .dock-btn.active {
-  color: #0c1017;
+  color: #181715;
 }
 
 .workbench-main {
@@ -1096,7 +1096,7 @@ button {
 }
 
 [data-theme="dark"] .accordion-item.open .step-badge {
-  color: #0c1017;
+  color: #181715;
 }
 
 .step-heading {
@@ -2014,7 +2014,7 @@ button {
 .ex-lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(6, 9, 14, 0.86);
+  background: rgba(16, 15, 13, 0.86);
   z-index: 120;
   display: flex;
   align-items: center;
