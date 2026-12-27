@@ -2097,6 +2097,12 @@ test("emits deterministic P1 component_cycle violations and honors component_cyc
 
     const doc = runDoctor(waivedCfg);
     assert.equal(doc.issues.some((i) => i.kind === "dead_waiver"), false);
+
+    // Visualizer also clears waived component cycles cleanly
+    const vizWaived = buildVisualizationModel(waivedCfg, { scanAll: true });
+    assert.equal(vizWaived.component_cycles.length, 0);
+    assert.equal(vizWaived.meta.component_cycles_count, 0);
+    assert.equal(vizWaived.component_edges.some((e) => e.in_cycle), false);
   });
 });
 

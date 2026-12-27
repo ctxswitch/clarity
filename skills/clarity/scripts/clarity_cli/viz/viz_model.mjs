@@ -236,13 +236,20 @@ export function buildVisualizationModel(cfg, opts = {}) {
   }
   fileCycles.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
 
-  // Component cycles
+  // Component cycles (excluding component_cycle waivers explicitly recorded in .clarity/boundaries.json)
   const adjacency = {};
   for (const key of compEdgeCounts.keys()) {
     const [from, to] = key.split("=>");
     (adjacency[from] ??= []).push(to);
   }
-  const compCycles = findCycles(adjacency, 8);
+  const compCycles = findCycles(adjacency, 8).filter((cyc) => {
+    const cycleStr = cyc.join(" -> ");
+    const members = [...new Set(cyc)].sort();
+    const waived =
+      members.some((c) => Boolean(cfg.matchingWaiver("component_cycle", c, cycleStr))) ||
+      Boolean(cfg.matchingWaiver("component_cycle", cycleStr, cycleStr));
+    return !waived;
+  });
   const compCycleEdgeSet = new Set();
   for (const cyc of compCycles) {
     for (let i = 0; i < cyc.length - 1; i += 1) {
