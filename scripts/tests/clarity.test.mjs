@@ -1433,7 +1433,7 @@ test("builds incremental .clarity/graph.json with structural clones, redeclared 
     const cfg = loadBoundaries(root);
     const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
     assert.equal(fs.existsSync(graphPath(cfg)), true);
-    assert.equal(loadGraph(cfg)?.schema, 3);
+    assert.equal(loadGraph(cfg)?.schema, 4);
 
     const leads = res.code_graph.leads;
     // 1. Renamed structural clone caught (`validate_session_token` vs `verify_api_credential`), unrelated_math excluded
@@ -2274,5 +2274,106 @@ test("detects continuation splits, single-owner sibling shards, over-sharded sma
     assert.equal(resAfter.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
     const vizAfter = buildVisualizationModel(cfg, { scanAll: true });
     assert.equal(Boolean(vizAfter.fragmentation_dirs["crates/app/src/mock"]), false);
+  });
+});
+
+test("extracts inline Rust qualified paths (<localMod>::, crate::, super::) to catch cycles and forbid_imports without use statements", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "cli-commands", paths: ["crates/cli/src/commands/**"] },
+          { name: "server-db", paths: ["crates/srv/src/db/**"] },
+          { name: "server-rpc", paths: ["crates/srv/src/rpc/**"], forbid_imports: ["server-db"] },
+          { name: "clean-pkg", paths: ["crates/clean/src/**"] },
+        ],
+      }),
+    );
+
+    // 1. Inline localMod::call in commands/mod.rs + back-import in git_credentials.rs -> REAL cycle!
+    writeFile(
+      root,
+      "crates/cli/src/commands/mod.rs",
+      [
+        "pub mod git_credentials;",
+        "pub fn dispatch(arg: Option<String>) -> i32 { git_credentials::run(arg) }",
+        "pub(crate) fn non_empty(v: Option<String>) -> Option<String> { v.filter(|s| !s.is_empty()) }",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "crates/cli/src/commands/git_credentials.rs",
+      "use crate::commands::non_empty;\npub fn run(arg: Option<String>) -> i32 { if non_empty(arg).is_some() { 0 } else { 1 } }\n",
+    );
+
+    // 2. Inline `crate::db::run::fetch()` without `use crate::db;` -> MUST trigger P0 forbid_imports!
+    writeFile(root, "crates/srv/src/db/run.rs", "pub fn fetch() -> u32 { 1 }\n");
+    writeFile(
+      root,
+      "crates/srv/src/rpc/handler.rs",
+      "pub fn handle() -> u32 { crate::db::run::fetch() }\n",
+    );
+
+    // 3. Pure barrel `pub mod child; pub use child::Item;` with NO inline `child::` calls -> NOT a cycle!
+    writeFile(
+      root,
+      "crates/clean/src/mod.rs",
+      "pub mod child;\npub use child::Item;\npub struct Err;\n",
+    );
+    writeFile(
+      root,
+      "crates/clean/src/child.rs",
+      "use super::Err;\npub struct Item;\npub fn make() -> Result<Item, Err> { Ok(Item) }\n",
+    );
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+
+    // Cycle between commands/mod.rs and git_credentials.rs is caught!
+    const cmdCycle = res.code_graph.leads.modularity.import_cycles.find(
+      (c) =>
+        c.files.includes("crates/cli/src/commands/mod.rs") &&
+        c.files.includes("crates/cli/src/commands/git_credentials.rs"),
+    );
+    assert.ok(cmdCycle, "expected inline git_credentials::run cycle to be caught");
+    assert.ok(
+      cmdCycle.edges.some(
+        (e) =>
+          e.from === "crates/cli/src/commands/mod.rs" &&
+          e.to === "crates/cli/src/commands/git_credentials.rs" &&
+          e.specifier === "git_credentials::run",
+      ),
+    );
+
+    // Pure barrel clean/src/mod.rs + child.rs is STILL spared
+    assert.equal(
+      res.code_graph.leads.modularity.import_cycles.some((c) => c.files.includes("crates/clean/src/mod.rs")),
+      false,
+    );
+
+    // Inline `crate::db::run::fetch()` triggers P0 forbid_imports violation
+    assert.equal(
+      res.violations.some(
+        (v) =>
+          v.rule === "forbid_imports" &&
+          v.file === "crates/srv/src/rpc/handler.rs" &&
+          v.detail.includes("crate::db::run::fetch"),
+      ),
+      true,
+    );
+
+    // Visualizer also shows the exact `git_credentials::run` edge and marks it as a cycle
+    const viz = buildVisualizationModel(cfg, { scanAll: true });
+    const edge = viz.file_edges.find(
+      (e) =>
+        viz.files[e.from].path === "crates/cli/src/commands/mod.rs" &&
+        viz.files[e.to].path === "crates/cli/src/commands/git_credentials.rs",
+    );
+    assert.ok(edge);
+    assert.equal(edge.in_sibling_cycle, true);
+    assert.deepEqual(edge.imports, [[2, "git_credentials::run"]]);
   });
 });

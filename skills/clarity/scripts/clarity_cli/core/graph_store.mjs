@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeRelPath, writeJsonAtomic } from "./config.mjs";
 
-export const GRAPH_SCHEMA = 3;
+export const GRAPH_SCHEMA = 4;
 
 export function graphPath(cfg) {
   return path.join(cfg.repoRoot, ".clarity", "graph.json");

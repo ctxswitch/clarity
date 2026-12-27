@@ -8,7 +8,13 @@ import path from "node:path";
 const RUST_USE_RE = /\b(pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/g;
 const RUST_MOD_RE = /\b(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*([;{])/g;
 const RUST_EXTERN_RE = /\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+const RUST_PUB_IN_RE = /\bpub\s*\(\s*in\s+[^)]+\)/g;
+const RUST_INLINE_PATH_RE = /(?<![A-Za-z0-9_:.])([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)+)/g;
 const RUST_IMPL_RE = /^\s*(?:unsafe\s+)?impl\b([^{;]+)\{/gm;
+
+function maskMatchesPreserveLines(text, re) {
+  return text.replace(re, (match) => match.replace(/[^\n]/g, " "));
+}
 
 /**
  * Strip Rust line comments, nested block comments, normal strings, raw strings (r#"..."#),
@@ -364,6 +370,7 @@ export function analyzeRust(absPath, norm) {
       });
     }
   }
+  const seenLineSpec = new Set();
   for (const m of joined.matchAll(RUST_USE_RE)) {
     const line = lineNumberAt(joined, m.index);
     const isReexport = Boolean(m[1]);
@@ -383,6 +390,7 @@ export function analyzeRust(absPath, norm) {
         resolvedPath = fileDir === "." ? rest.join("/") : `${fileDir}/${rest.join("/")}`;
       }
 
+      seenLineSpec.add(`${line}:${expanded}`);
       imports.push({
         specifier: expanded,
         line,
@@ -391,6 +399,37 @@ export function analyzeRust(absPath, norm) {
         ...(isReexport ? { isReexport: true } : {}),
       });
     }
+  }
+
+  // Inline module-qualified references outside `use`/`pub(in ...)` (e.g. `git_credentials::run()`, `crate::db::query()`, `super::foo::bar()`)
+  const bodyWithoutUse = maskMatchesPreserveLines(maskMatchesPreserveLines(joined, RUST_USE_RE), RUST_PUB_IN_RE);
+  for (const m of bodyWithoutUse.matchAll(RUST_INLINE_PATH_RE)) {
+    const fullSpec = m[1];
+    const parts = fullSpec.split("::");
+    const firstSeg = parts[0];
+    const explicitLocal = firstSeg === "crate" || firstSeg === "super";
+    const selfLocalMod = firstSeg === "self" && parts.length >= 3 && localMods.has(parts[1]);
+    const bareLocalMod = !explicitLocal && !selfLocalMod && localMods.has(firstSeg);
+    if (!explicitLocal && !selfLocalMod && !bareLocalMod) continue;
+
+    const line = lineNumberAt(bodyWithoutUse, m.index);
+    const dedupKey = `${line}:${fullSpec}`;
+    if (seenLineSpec.has(dedupKey)) continue;
+    seenLineSpec.add(dedupKey);
+
+    let resolvedPath = null;
+    if (explicitLocal || selfLocalMod) {
+      resolvedPath = resolveRustLocalPath(norm, fullSpec);
+    } else if (bareLocalMod) {
+      resolvedPath = fileDir === "." ? parts.join("/") : `${fileDir}/${parts.join("/")}`;
+    }
+
+    imports.push({
+      specifier: fullSpec,
+      line,
+      resolvedPath,
+      isLocal: true,
+    });
   }
   for (const m of joined.matchAll(RUST_EXTERN_RE)) {
     imports.push({
