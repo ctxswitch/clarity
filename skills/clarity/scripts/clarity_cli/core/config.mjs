@@ -19,10 +19,11 @@ export const DEFAULT_IGNORE_PATHS = [
   "**/generated/**",
 ];
 
-export function writeJsonAtomic(filePath, data) {
+export function writeJsonAtomic(filePath, data, { compact = false } = {}) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  const serialized = compact ? JSON.stringify(data) : JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmp, `${serialized}\n`, "utf8");
   fs.renameSync(tmp, filePath);
 }
 

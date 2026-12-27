@@ -1433,6 +1433,8 @@ test("builds incremental .clarity/graph.json with structural clones, redeclared 
     const cfg = loadBoundaries(root);
     const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
     assert.equal(fs.existsSync(graphPath(cfg)), true);
+    const rawGraphText = fs.readFileSync(graphPath(cfg), "utf8").trimEnd();
+    assert.equal(rawGraphText.includes("\n"), false, "graph.json must be serialized compactly (never pretty-printed)");
     assert.equal(loadGraph(cfg)?.schema, 4);
 
     const leads = res.code_graph.leads;

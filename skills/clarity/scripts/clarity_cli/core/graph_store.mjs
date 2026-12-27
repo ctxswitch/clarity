@@ -33,12 +33,16 @@ export function loadGraph(cfg) {
 
 export function saveGraph(cfg, graph) {
   const gp = graphPath(cfg);
-  writeJsonAtomic(gp, {
-    schema: GRAPH_SCHEMA,
-    updated_at: new Date().toISOString(),
-    annotations: {},
-    ...graph,
-  });
+  writeJsonAtomic(
+    gp,
+    {
+      schema: GRAPH_SCHEMA,
+      updated_at: new Date().toISOString(),
+      annotations: {},
+      ...graph,
+    },
+    { compact: true },
+  );
   return gp;
 }
 
