@@ -98,7 +98,22 @@ export function runDoctor(cfg) {
   }
 
   // 3. Unused or obsolete waivers
+  const declaredCompNames = cfg.components.map((c) => c.name);
   for (const w of cfg.waivers) {
+    if (w.rule === "component_cycle") {
+      const matchedComps = declaredCompNames.filter((name) => globMatch(name, w.target));
+      if (matchedComps.length === 0 && !w.target.includes("->") && !w.target.includes("<->")) {
+        issues.push({
+          kind: "dead_waiver",
+          severity: "warn",
+          target: w.id || w.target,
+          summary: `Waiver ${w.id || "(no id)"} (component_cycle) target '${w.target}' matches 0 components.`,
+          fix: "Remove the obsolete waiver from .clarity/boundaries.json.",
+        });
+      }
+      continue;
+    }
+
     const matchedFiles = allFiles.filter((f) => globMatch(f, w.target));
     if (matchedFiles.length === 0) {
       issues.push({

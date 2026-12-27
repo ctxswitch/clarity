@@ -26,13 +26,15 @@ Assign every finding to **exactly one** primary category—never double-count a 
   - Layering cycle (`A -> B -> A`) breaking intended architecture.
   - Severe correctness, security, or data-integrity bug.
 - **`P1` (rating value `2`) — Material Structural, Code-Health, or False-Truth Documentation Defect:**
+  - Unwaived deterministic `component_cycle` violation (`dependency_graph.cycles`, including mixed-layer grouping cycles — never dismiss as a non-defect without a `.clarity/boundaries.json` waiver).
   - Confirmed functional bug, uncaught async error, silent error swallowing, or edge-case defect breaking real paths.
   - Genuine mixed-concern monolith combining unrelated responsibilities that impedes testing or comprehension (never triggered by raw LOC alone on a cohesive file).
-  - Clear over-splitting / fragmentation or multi-file/cross-directory import cycles (`import_cycles`) breaking one-way layering or human reading flow (mutual sibling cycles, cross-directory ping-pong, shattered single-type `impl`s, standalone re-export files).
+  - Clear over-splitting / fragmentation or multi-file/cross-directory import cycles (`import_cycles` spanning ≥ 4 files or forcing awkward test mocks/layer workarounds) breaking one-way layering or human reading flow (mutual sibling cycles, cross-directory ping-pong, shattered single-type `impl`s, standalone re-export files).
   - Duplicated validation, parsing, error-classification, or state-transition logic across 2+ entry paths or files that can silently drift.
   - Unnecessary abstraction adding multi-file pass-through hops, dead unreferenced modules left behind after refactors, or suboptimal hot-path work (N+1 queries, futile retries).
   - Serious comprehension or context-poisoning hazard: dishonest names hiding mutation/I/O, opaque errors making production failures undiagnosable, false-truth comments claiming invariants the code does not enforce, or severely drifted `AGENTS.md`/`README.md`/architecture docs directing agents onto dead patterns.
 - **`P2` (rating value `3`) — Minor Cleanup or Local Polish:**
+  - Confirmed `cross_component` or `cross_directory` file import cycles (`import_cycles`) with smaller blast radius (2–3 files) — **severity floor: never downgrade real cross-directory import cycles to `P3`**.
   - Flat directory layout mismatching declared layers or narrowing unused `pub` surface / unused exports with zero external callers.
   - Inline pass-through re-exports, single-line forwarding helpers, minor control-flow flattening, or localized mechanical boilerplate.
   - Localized naming, mystery-boolean/tuple cleanup, narrative play-by-play or refactor-diary comment clutter, broken doc links (`doc_drift`), or minor edge-case hardening.

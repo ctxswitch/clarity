@@ -239,6 +239,25 @@ export function runCheck(cfg, opts = {}) {
     (adjacency[from] ??= []).push(to);
   }
   const cycles = findCycles(adjacency, 8);
+  for (const cyc of cycles) {
+    const cycleStr = cyc.join(" -> ");
+    const members = [...new Set(cyc)].sort();
+    const waiver =
+      members.map((c) => cfg.matchingWaiver("component_cycle", c, cycleStr)).find(Boolean) ||
+      cfg.matchingWaiver("component_cycle", cycleStr, cycleStr);
+    const v = {
+      rule: "component_cycle",
+      severity: "P1",
+      file: members.join(" <-> "),
+      line: 0,
+      component: members[0],
+      components: members,
+      detail: `component dependency cycle \`${cycleStr}\` — split mixed-layer component or record a \`component_cycle\` waiver in .clarity/boundaries.json`,
+      waived_by: waiver ? waiver.id : null,
+    };
+    if (v.waived_by) waivedViolations.push(v);
+    else violations.push(v);
+  }
 
   const sortedByComponent = {};
   for (const key of Object.keys(byComponent).sort()) {

@@ -281,7 +281,10 @@ test("boundary violations, dependency graph cycles, ledger staleness, waivers, a
 
     const rulePairs = new Set(res.violations.map((v) => `${v.rule}:${v.file}`));
     assert.equal(rulePairs.has("forbid_imports:pkg/domain/service.py"), true);
-    assert.equal(res.violations.length, 1);
+    assert.equal(rulePairs.has("component_cycle:domain <-> storage"), true);
+    assert.equal(res.violations.length, 2);
+    const cycViolation = res.violations.find((v) => v.rule === "component_cycle");
+    assert.equal(cycViolation?.severity, "P1");
     assert.deepEqual(res.unowned_files, ["pkg/misc/orphan.py"]);
     assert.deepEqual(res.dependency_graph.cycles, [["domain", "storage", "domain"]]);
     assert.deepEqual(findCycles({ a: ["b"], b: ["c"], c: ["a"] }), [["a", "b", "c", "a"]]);
@@ -2030,5 +2033,62 @@ test("detects whole-repo cross-directory and mod.rs import cycles while sparing 
     assert.equal(tsViz.file_cycles.length, 1);
     assert.equal(tsViz.meta.cycles_count, 1);
     assert.deepEqual(tsViz.file_cycles[0], ["web/src/a/alpha.ts", "web/src/b/beta.ts"]);
+  });
+});
+
+test("emits deterministic P1 component_cycle violations and honors component_cycle waivers cleanly in check and doctor", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "cli-core", paths: ["crates/cli/src/cli.rs", "crates/cli/src/client/**"] },
+          { name: "cli-ai", paths: ["crates/cli/src/ai/**"] },
+        ],
+        waivers: [],
+      }),
+    );
+    writeFile(root, "crates/cli/src/cli.rs", "use crate::ai::run;\npub fn dispatch() { run(); }\n");
+    writeFile(root, "crates/cli/src/client/mod.rs", "pub fn send() {}\n");
+    writeFile(root, "crates/cli/src/ai/mod.rs", "use crate::client::send;\npub fn run() { send(); }\n");
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(res.violations.length, 1);
+    assert.equal(res.violations[0].rule, "component_cycle");
+    assert.equal(res.violations[0].severity, "P1");
+    assert.match(res.violations[0].detail, /cli-ai -> cli-core -> cli-ai/);
+
+    // Explicit component_cycle waiver suppresses violation without triggering dead_waiver in doctor
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "cli-core", paths: ["crates/cli/src/cli.rs", "crates/cli/src/client/**"] },
+          { name: "cli-ai", paths: ["crates/cli/src/ai/**"] },
+        ],
+        waivers: [
+          {
+            id: "W-cli-cycle",
+            rule: "component_cycle",
+            target: "cli-ai",
+            match: "cli-core",
+            reason: "Intentional 3-tier DAG inside cli crate pending cli-shared split",
+          },
+        ],
+      }),
+    );
+    const waivedCfg = loadBoundaries(root);
+    const waivedRes = runCheck(waivedCfg, { scanAll: true, includeGraph: true });
+    assert.equal(waivedRes.violations.length, 0);
+    assert.equal(waivedRes.waived_violations.length, 1);
+    assert.equal(waivedRes.waived_violations[0].waived_by, "W-cli-cycle");
+
+    const doc = runDoctor(waivedCfg);
+    assert.equal(doc.issues.some((i) => i.kind === "dead_waiver"), false);
   });
 });

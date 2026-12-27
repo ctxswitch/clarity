@@ -155,11 +155,6 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
       const loc = v.line ? `${v.file}:${v.line}` : v.file;
       console.log(`  [${v.severity}] (${v.rule}) ${loc} [${v.component}] — ${v.detail}`);
     }
-    if (includeGraph && result.dependency_graph?.cycles.length) {
-      for (const cyc of result.dependency_graph.cycles) {
-        console.log(`  [P0] (cycle) ${cyc.join(" -> ")}`);
-      }
-    }
     if (result.fragmentation_signals?.length) {
       console.log(`Fragmentation signals (informational): ${result.fragmentation_signals.length} dir(s)`);
       for (const sig of result.fragmentation_signals.slice(0, 10)) {
@@ -190,7 +185,7 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
           `ownership: ${o.boundary_reexports.length} boundary-reexport | ` +
           `duplication: ${d.similar_functions.length} similar-fn, ${d.redeclared_helpers.length} redecl-fn | ` +
           `simplicity: ${s.single_caller_wrappers.length} single-wrapper, ${s.single_impl_traits.length} single-trait, ${s.reexport_stub_files.length} reexport-stub | ` +
-          `modularity: ${m.monolith_outliers.length} monolith, ${m.deep_relative_imports.length} deep-rel`,
+          `modularity: ${(m.import_cycles || []).length} import-cycle, ${m.monolith_outliers.length} monolith, ${m.deep_relative_imports.length} deep-rel`,
       );
     }
   }
