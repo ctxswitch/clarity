@@ -1,6 +1,6 @@
 ---
 name: clarity
-version: 0.1.15
+version: 0.1.16
 description: >-
   Stateful architecture, code-health, and documentation-truth skill for new
   changes and existing codebases. Use when the user asks for a clarity audit,
@@ -56,5 +56,5 @@ Run `<skill-dir>/scripts/clarity context` once per session from the project root
 2. **Evidence before edits:** `split`, `defrag`, `simplify`, `extract`, `polish`, and `align` MUST read [reference/anti-patterns.md](reference/anti-patterns.md) immediately before editing and MUST run both `clarity check` and `clarity verify` before declaring success or marking findings `fixed`. (Early refusal in `extract`, `split`, or `defrag` Step 2 makes zero edits and skips `clarity verify`.)
 3. **Never repair drift as a side effect:** Do not edit `.clarity/boundaries.json` or product code as a side effect of another command; report config drift in one line and let the user invoke `sync` or `doctor`.
 4. **No silent waivers:** Never add a waiver to `.clarity/boundaries.json` without explicit user confirmation and a concrete reason.
-5. **Deliver before bookkeeping:** `audit` always presents the full report + 1–4 rating + ordered **Recommended Actions** first, persists confirmed findings to `.clarity/ledger.json`, and closes with targeted triage questions last.
+5. **Deliver before bookkeeping:** `audit` always presents the full report + 1–4 rating + ordered **Recommended Actions** + concrete **Execution Plan** (batched with verification gates and rating progression) first, persists confirmed findings to `.clarity/ledger.json`, and closes with inline targeted triage questions last.
 6. **Never stall or prompt-loop:** `<skill-dir>/scripts/clarity` is 100% local/offline Node stdlib (only `visualize` binds a loopback HTTP port on `127.0.0.1`). Emit a concise one-line progress note before wide scans, verification suites, or sub-agents. In `audit`, run deterministic checks in the main session first and inline the full scope's compact graph leads, diff summary, rubric/anti-pattern rules, and `.clarity/boundaries.json` directly in the single sub-agent prompt—never ask the sub-agent to `read_file` `.clarity/`, `.agents/`, `.cache/`, or `/tmp/` files (which trigger read-approval prompts), and instruct the sub-agent to use read-only file/search tools on tracked repository source and doc files **only—never shell commands**.

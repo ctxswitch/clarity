@@ -70,19 +70,22 @@ Validate the sub-agent's findings against `.clarity/boundaries.json` waivers, de
    - `documentation` (stale/false-truth comments, broken doc paths, drifted `README.md`/`AGENTS.md`/`docs/`) → `/clarity align`
    - Deliberate trade-offs → `/clarity waive`; unowned modules → `/clarity sync`
    - Never recommend `/clarity audit` as a remediation step. Skip commands that address zero issues. End with `/clarity audit <scope>` as the single final re-verification step if any changes were recommended.
-7. **What Holds Cleanly**: 2–3 bullets.
-8. **Ledger line**: `Open ledger: X P0, Y P1, Z P2, W P3`.
+7. **Execution Plan** *(required whenever there is ≥ 1 actionable finding)*: immediately follow **Recommended Actions** with a concrete, copy-ready execution plan grouped into dependency-ordered **Batches / PR slices** so the user knows exactly how to land the fixes cleanly:
+   - Group related findings into logical batches (e.g., *Batch 1 — P0 Boundary/Cycle Fixes*, *Batch 2 — Correctness Bugs + Regression Tests*, *Batch 3 — Structural Cleanup*, *Batch 4 — Docs & Comments*), explicitly noting **ordering dependencies vs. parallelizable batches** and whether they fit in **one PR or stacked PRs**.
+   - For each batch, list: **IDs**, **exact command or direct fix**, **verification gate** (`clarity check --diff --graph` + `clarity verify` + ledger close), and **expected rating progression** (e.g., `2/4 → 3/4 → 4/4`).
+8. **What Holds Cleanly**: 2–3 bullets.
+9. **Ledger line**: `Open ledger: X P0, Y P1, Z P2, W P3`.
 
-## Step 4: Ask targeted triage questions (always last)
+## Step 4: Ask targeted triage questions (always last, always visible inline)
 
-Write the entire report first; the questions are the **last** thing in the response (nothing follows them). Skip only when there are 0 actionable findings or on a non-interactive/delegated run (emit the literal line `Questions skipped: <reason>`).
+Write the entire report (including the **Execution Plan**) first; the triage questions are the **last** thing in the response (nothing follows them). Skip only when there are 0 actionable findings or on a non-interactive/delegated run (emit the literal line `Questions skipped: <reason>`). Always render the triage choices **inline in the response** (even if a structured question tool is also available, never let the report end silently after `Open ledger:`):
 
-Ask **2–3 concrete questions** (using the structured question tool when available, tied directly to the findings):
-1. **Priority / Scope:** *"All P0 + P1 findings in recommended order"*, *"P0 boundary leaks & cycles only"*, *"Top 2–3 highest-leverage items"*, or specific `C<n>` IDs / themes from the report.
+Ask **2–3 concrete questions** tied directly to the Execution Plan:
+1. **Priority / Scope:** *"Run the full Execution Plan batch-by-batch"*, *"P0 + P1 batches only"*, *"Batch 1 first and pause"*, or specific `C<n>` IDs / batches from the plan.
 2. **Execution mode:**
-   - **Run the selected sequence automatically step-by-step** (execute each command or bug fix in order, run `clarity verify`, and close resolved ledger items as you go)
-   - **Keep the scoped Action Summary** to run manually one at a time, all at once, or in any order
-   - **Run step 1 first** and pause before continuing
+   - **Execute automatically batch-by-batch** (run each batch in order, verify with `clarity check` + `clarity verify`, and close resolved ledger items as you go)
+   - **Execute Batch 1 now and pause** for review before Batch 2
+   - **Keep the Execution Plan** to run manually
 3. **Waivers / Off-limits** *(only if relevant)*: Should any finding be waived in `.clarity/boundaries.json` or any file left untouched?
 
-After receiving the user's answers, filter the **Recommended Actions** to their chosen focus, scope, and any off-limits areas, then execute step-by-step or output the scoped **Action Summary**.
+After receiving the user's answers, filter the **Execution Plan** to their chosen focus, scope, and any off-limits areas, then execute batch-by-batch or output the scoped plan ready to run manually.
