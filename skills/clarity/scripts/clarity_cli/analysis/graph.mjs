@@ -13,6 +13,7 @@ import path from "node:path";
 import { GRAPH_SCHEMA, isAnnotationFresh, loadGraph, saveGraph } from "../core/graph_store.mjs";
 import { analyzeFile, loadProjectResolvers } from "./analyzers.mjs";
 import { relativeCandidates, walkRepoFiles } from "./files.mjs";
+import { findStronglyConnectedComponents, isParentBarrelReexport } from "./fragmentation.mjs";
 import { stripCommentsPreserveLines } from "./lexer.mjs";
 import { clusterSimilarItems } from "./similarity.mjs";
 import { extractFileSymbols, resolveCallEdges } from "./symbols.mjs";
@@ -163,6 +164,7 @@ export function buildOrUpdateCodeGraph(cfg, { persist = false, precomputedAnalys
         resolvedPath: im.resolvedPath || null,
         line: im.line || 0,
         ...(im.isReexport ? { isReexport: true } : {}),
+        ...(im.isModDecl ? { isModDecl: true } : {}),
       })),
       trait_impls: traitImpls,
       symbols: symbols.map((s) => ({
@@ -283,13 +285,19 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     }
   }
 
-  // Resolve file-to-file outbound edges, component-level inbound consumers, & per-language import fan-out baselines
+  // Resolve file-to-file outbound edges, real import graph for whole-repo cycle detection,
+  // component-level inbound consumers, & per-language import fan-out baselines
   const compImporters = new Map(); // compName -> Set<consumerCompName>
+  const realImportAdj = new Map(); // fid -> Set<targetFid> (excludes mod:: decls & parent-barrel pub use)
+  const realImportEdgeDetails = new Map(); // `${fid}=>${targetFid}` -> [{ line, specifier }]
   const resolveImportTargetComp = (imp) => {
     if (imp.resolvedPath) {
-      for (const cand of relativeCandidates(imp.resolvedPath)) {
+      const cands = relativeCandidates(imp.resolvedPath);
+      for (const cand of cands) {
         const tfid = fileIndexByPath.get(cand);
         if (tfid !== undefined) return files[filePaths[tfid]]?.component || null;
+      }
+      for (const cand of cands) {
         const owner = cfg.ownerFor(cand);
         if (owner) return owner.name;
       }
@@ -306,30 +314,53 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     const rel = filePaths[fid];
     const node = files[rel];
     const outbound = new Set();
+    const realOut = new Set();
     for (const imp of node.imports || []) {
+      let targetFid = null;
       if (imp.resolvedPath) {
         for (const cand of relativeCandidates(imp.resolvedPath)) {
-          const targetFid = fileIndexByPath.get(cand);
-          if (targetFid !== undefined && targetFid !== fid) {
-            outbound.add(targetFid);
+          const candFid = fileIndexByPath.get(cand);
+          if (candFid !== undefined && candFid !== fid) {
+            targetFid = candFid;
             break;
           }
         }
       }
-      const targetComp = resolveImportTargetComp(imp);
-      if (targetComp && node.component && node.component !== "unowned" && targetComp !== node.component) {
-        let consumers = compImporters.get(targetComp);
-        if (!consumers) {
-          consumers = new Set();
-          compImporters.set(targetComp, consumers);
+      if (targetFid !== null) {
+        outbound.add(targetFid);
+        if (!imp.isModDecl) {
+          const targetRel = filePaths[targetFid];
+          if (!isParentBarrelReexport(rel, targetRel, imp)) {
+            realOut.add(targetFid);
+            const eKey = `${fid}=>${targetFid}`;
+            let list = realImportEdgeDetails.get(eKey);
+            if (!list) {
+              list = [];
+              realImportEdgeDetails.set(eKey, list);
+            }
+            if (list.length < 3) {
+              list.push({ line: imp.line || 0, specifier: imp.specifier });
+            }
+          }
         }
-        consumers.add(node.component);
+      }
+      if (!imp.isModDecl) {
+        const targetComp =
+          targetFid !== null ? files[filePaths[targetFid]]?.component || null : resolveImportTargetComp(imp);
+        if (targetComp && node.component && node.component !== "unowned" && targetComp !== node.component) {
+          let consumers = compImporters.get(targetComp);
+          if (!consumers) {
+            consumers = new Set();
+            compImporters.set(targetComp, consumers);
+          }
+          consumers.add(node.component);
+        }
       }
     }
-    const outArr = [...outbound];
-    fileOutboundMap.set(fid, outArr);
+    fileOutboundMap.set(fid, [...outbound]);
+    realImportAdj.set(fid, realOut);
     const impArr = byLangImports.get(node.language) || [];
-    impArr.push(outArr.length);
+    impArr.push(realOut.size);
     byLangImports.set(node.language, impArr);
   }
 
@@ -564,6 +595,52 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
       a.file.localeCompare(b.file),
   );
 
+  // 5b. Modularity: whole-repo real file-level import cycles (Tarjan SCC over real imports,
+  // excluding Rust `mod foo;` declarations and parent-barrel `pub use` re-exports)
+  const SCOPE_RANK = { cross_component: 3, cross_directory: 2, same_directory: 1 };
+  const allFids = filePaths.map((_, i) => i);
+  const fileSccs = findStronglyConnectedComponents(allFids, realImportAdj);
+  const importCycles = [];
+  for (const sccIds of fileSccs) {
+    const sccPaths = sccIds.map((id) => filePaths[id]).sort();
+    if (!sccPaths.some((p) => scopedSet.has(p))) continue;
+    const sccIdSet = new Set(sccIds);
+    const comps = [...new Set(sccPaths.map((p) => files[p]?.component || "unowned"))].sort();
+    const dirs = [...new Set(sccPaths.map((p) => path.posix.dirname(p)))].sort();
+    const scopeKind =
+      comps.length > 1 ? "cross_component" : dirs.length > 1 ? "cross_directory" : "same_directory";
+    const edges = [];
+    for (const fromId of [...sccIds].sort((a, b) => filePaths[a].localeCompare(filePaths[b]))) {
+      const targets = [...(realImportAdj.get(fromId) || [])]
+        .filter((t) => sccIdSet.has(t))
+        .sort((a, b) => filePaths[a].localeCompare(filePaths[b]));
+      for (const toId of targets) {
+        const samples = realImportEdgeDetails.get(`${fromId}=>${toId}`) || [];
+        const first = samples[0] || { line: 0, specifier: "" };
+        edges.push({
+          from: filePaths[fromId],
+          to: filePaths[toId],
+          line: first.line,
+          specifier: first.specifier,
+        });
+      }
+    }
+    importCycles.push({
+      signal_key: `import_cycle:${sccPaths[0]}`,
+      scope_kind: scopeKind,
+      components: comps,
+      file_count: sccPaths.length,
+      files: sccPaths,
+      edges,
+    });
+  }
+  importCycles.sort(
+    (a, b) =>
+      (SCOPE_RANK[b.scope_kind] || 0) - (SCOPE_RANK[a.scope_kind] || 0) ||
+      b.file_count - a.file_count ||
+      a.files[0].localeCompare(b.files[0]),
+  );
+
   // 6. Ownership: cross-component boundary-laundering re-exports
   // Flags when component B re-exports symbols from component C while an actual consumer A of B
   // explicitly has `forbid_imports: [C]`.
@@ -629,6 +706,7 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
       reexport_stub_files: filterAnnotated(reexportStubFiles),
     },
     modularity: {
+      import_cycles: filterAnnotated(importCycles),
       monolith_outliers: filterAnnotated(monolithOutliers),
       deep_relative_imports: filterAnnotated(deepRelativeImports),
     },

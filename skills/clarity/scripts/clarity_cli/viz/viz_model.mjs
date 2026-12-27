@@ -9,7 +9,12 @@ import path from "node:path";
 import { analyzeFile, loadTsconfigAliases } from "../analysis/analyzers.mjs";
 import { checkSingleFile, resolveImportTargetComponent } from "../analysis/checker.mjs";
 import { collectTargetFiles, relativeCandidates } from "../analysis/files.mjs";
-import { detectFragmentation, findCycles } from "../analysis/fragmentation.mjs";
+import {
+  detectFragmentation,
+  findCycles,
+  findStronglyConnectedComponents,
+  isParentBarrelReexport,
+} from "../analysis/fragmentation.mjs";
 import { listFindings } from "../core/ledger.mjs";
 import { extractFileSymbols, resolveCallEdges } from "../analysis/symbols.mjs";
 
@@ -52,8 +57,13 @@ export function buildVisualizationModel(cfg, opts = {}) {
       open_findings: [],
       in_sibling_cycle: false,
     });
+  }
 
-    const fViolations = checkSingleFile(cfg, analysis).filter((v) => !v.waived_by);
+  const existingFiles = new Set(fileIndexByPath.keys());
+  for (let id = 0; id < analyses.length; id += 1) {
+    const analysis = analyses[id];
+    const compName = fileMetaList[id].component;
+    const fViolations = checkSingleFile(cfg, analysis, { existingFiles }).filter((v) => !v.waived_by);
     if (fViolations.length > 0) {
       violationsByFile.set(id, fViolations);
       for (const v of fViolations) {
@@ -106,13 +116,14 @@ export function buildVisualizationModel(cfg, opts = {}) {
   const compEdgeCounts = new Map();
   const fileEdgeCounts = new Map();
   const fileOutboundMap = new Map();
+  const realFileAdj = new Map();
 
   for (let fid = 0; fid < analyses.length; fid += 1) {
     const analysis = analyses[fid];
-    const fromMeta = fileMetaList[fid];
     const comp = cfg.ownerFor(analysis.relPath);
     const vLines = new Set((violationsByFile.get(fid) || []).map((v) => v.line));
     const outboundSet = new Set();
+    const realOutSet = new Set();
 
     for (const imp of analysis.imports) {
       const isForbiddenLine = vLines.has(imp.line);
@@ -127,14 +138,21 @@ export function buildVisualizationModel(cfg, opts = {}) {
       }
       if (targetFid !== null && targetFid !== fid) {
         outboundSet.add(targetFid);
-        const fKey = `${fid}=>${targetFid}`;
-        fileEdgeCounts.set(fKey, (fileEdgeCounts.get(fKey) || 0) + 1);
-        if (isForbiddenLine) forbiddenFileEdges.add(fKey);
+        if (!imp.isModDecl) {
+          const fKey = `${fid}=>${targetFid}`;
+          fileEdgeCounts.set(fKey, (fileEdgeCounts.get(fKey) || 0) + 1);
+          if (isForbiddenLine) forbiddenFileEdges.add(fKey);
+          if (!isParentBarrelReexport(analysis.relPath, fileMetaList[targetFid].path, imp)) {
+            realOutSet.add(targetFid);
+          }
+        }
       }
 
-      if (comp) {
+      if (comp && !imp.isModDecl) {
         const targetComp =
-          targetFid !== null ? fileMetaList[targetFid].component : resolveImportTargetComponent(cfg, imp);
+          targetFid !== null
+            ? fileMetaList[targetFid].component
+            : resolveImportTargetComponent(cfg, imp, existingFiles);
         if (targetComp && targetComp !== comp.name) {
           const cKey = `${comp.name}=>${targetComp}`;
           compEdgeCounts.set(cKey, (compEdgeCounts.get(cKey) || 0) + 1);
@@ -143,7 +161,29 @@ export function buildVisualizationModel(cfg, opts = {}) {
       }
     }
     fileOutboundMap.set(fid, [...outboundSet]);
+    realFileAdj.set(fid, realOutSet);
   }
+
+  // Whole-repo file-level import cycles (Tarjan SCC over real imports, excluding mod:: & parent-barrel pub use)
+  const fileSccs = findStronglyConnectedComponents(
+    fileMetaList.map((f) => f.id),
+    realFileAdj,
+  );
+  const fileCycles = [];
+  for (const sccIds of fileSccs) {
+    const sccIdSet = new Set(sccIds);
+    const sccPaths = sccIds.map((id) => fileMetaList[id].path).sort();
+    fileCycles.push(sccPaths);
+    for (const fromId of sccIds) {
+      fileMetaList[fromId].in_sibling_cycle = true;
+      for (const toId of realFileAdj.get(fromId) || []) {
+        if (sccIdSet.has(toId)) {
+          siblingCycleEdgeSet.add(`${fileMetaList[fromId].path}=>${fileMetaList[toId].path}`);
+        }
+      }
+    }
+  }
+  fileCycles.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
 
   // Component cycles
   const adjacency = {};
@@ -151,7 +191,7 @@ export function buildVisualizationModel(cfg, opts = {}) {
     const [from, to] = key.split("=>");
     (adjacency[from] ??= []).push(to);
   }
-  const compCycles = findCycles(adjacency, 4);
+  const compCycles = findCycles(adjacency, 8);
   const compCycleEdgeSet = new Set();
   for (const cyc of compCycles) {
     for (let i = 0; i < cyc.length - 1; i += 1) {
@@ -257,13 +297,16 @@ export function buildVisualizationModel(cfg, opts = {}) {
       symbols_count: compactSymbols.length,
       call_edges_count: callEdges.length,
       violations_count: allViolations.length,
-      cycles_count: compCycles.length,
+      cycles_count: compCycles.length + fileCycles.length,
+      component_cycles_count: compCycles.length,
+      file_cycles_count: fileCycles.length,
       fragmentation_count: fragSignals.length,
       open_findings_count: openFindings.length,
     },
     components,
     component_edges: componentEdges,
     component_cycles: compCycles,
+    file_cycles: fileCycles,
     files: fileMetaList,
     file_edges: fileEdges,
     fragmentation_dirs: fragByDir,

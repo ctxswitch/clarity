@@ -27,6 +27,65 @@ const BARREL_FILES = new Set([
   "__init__.py",
 ]);
 
+export function isBarrelFile(relPath) {
+  return BARREL_FILES.has(path.posix.basename(String(relPath || "")));
+}
+
+export function isParentBarrelReexport(fromRel, toRel, imp) {
+  if (!imp || !imp.isReexport || !isBarrelFile(fromRel)) return false;
+  const fromDir = path.posix.dirname(fromRel);
+  if (fromDir === "." || fromDir === "") return true;
+  return String(toRel || "").startsWith(`${fromDir}/`);
+}
+
+export function findStronglyConnectedComponents(nodes, adjacency) {
+  let nextIdx = 0;
+  const stack = [];
+  const onStack = new Set();
+  const index = new Map();
+  const lowlink = new Map();
+  const sccs = [];
+
+  const getNeighbors = (v) => {
+    const raw = adjacency instanceof Map ? adjacency.get(v) : adjacency[v];
+    if (!raw) return [];
+    return Array.isArray(raw) ? raw : [...raw];
+  };
+
+  function strongConnect(v) {
+    index.set(v, nextIdx);
+    lowlink.set(v, nextIdx);
+    nextIdx += 1;
+    stack.push(v);
+    onStack.add(v);
+
+    for (const w of getNeighbors(v)) {
+      if (!index.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v), index.get(w)));
+      }
+    }
+
+    if (lowlink.get(v) === index.get(v)) {
+      const comp = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        comp.push(w);
+      } while (w !== v);
+      if (comp.length >= 2) sccs.push(comp);
+    }
+  }
+
+  for (const n of nodes) {
+    if (!index.has(n)) strongConnect(n);
+  }
+  return sccs;
+}
+
 function stripExt(relPath) {
   return relPath.replace(/\.[^./]+$/, "");
 }
@@ -42,7 +101,7 @@ function resolveSiblingTarget(resolvedPath, dirFiles) {
   return null;
 }
 
-export function findCycles(adjacency, maxLength = 4) {
+export function findCycles(adjacency, maxLength = 8) {
   const nodes = Object.keys(adjacency).sort();
   const seenCycles = new Set();
   const cycles = [];

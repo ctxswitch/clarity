@@ -1423,7 +1423,7 @@ test("builds incremental .clarity/graph.json with structural clones, redeclared 
     const cfg = loadBoundaries(root);
     const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
     assert.equal(fs.existsSync(graphPath(cfg)), true);
-    assert.equal(loadGraph(cfg)?.schema, 2);
+    assert.equal(loadGraph(cfg)?.schema, 3);
 
     const leads = res.code_graph.leads;
     // 1. Renamed structural clone caught (`validate_session_token` vs `verify_api_credential`), unrelated_math excluded
@@ -1877,5 +1877,158 @@ test("detects boundary-laundering cross-component re-exports across Rust and Typ
     // Non-barrel 1-line re-export stub flagged; barrel index.ts spared
     assert.equal(stubs.some((s) => s.file === "web/src/rpc/LegacyCreate.tsx"), true);
     assert.equal(stubs.some((s) => s.file === "web/src/rpc/index.ts"), false);
+  });
+});
+
+test("detects whole-repo cross-directory and mod.rs import cycles while sparing Rust mod decls, parent-barrel re-exports, and non-existent glob shadows", () => {
+  const { filterModelByLanguages, indexModel, buildGraphForView } = globalThis.ClarityGraphModel;
+
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          {
+            name: "server-core",
+            paths: ["crates/srv/src/core/*.rs", "crates/srv/src/core/compile/**", "crates/srv/src/core/clean/**"],
+          },
+          { name: "server-lifecycle", paths: ["crates/srv/src/core/lifecycle/**"] },
+          { name: "server-rpc", paths: ["crates/srv/src/rpc/**"], forbid_imports: ["server-lifecycle"] },
+          { name: "cli-ai", paths: ["crates/cli/src/ai/**"] },
+          { name: "web-app", paths: ["web/src/**"] },
+        ],
+      }),
+    );
+
+    // 1. Nested component directory inside parent `*.rs` glob:
+    //    `super::super` from lifecycle/engine/w.rs resolves to existing lifecycle/mod.rs (server-lifecycle), NOT non-existent lifecycle.rs (server-core)
+    writeFile(root, "crates/srv/src/core/mod.rs", "pub mod compile;\npub mod clean;\npub mod lifecycle;\n");
+    writeFile(root, "crates/srv/src/core/lifecycle/mod.rs", "pub mod engine;\npub struct Error;\n");
+    writeFile(
+      root,
+      "crates/srv/src/core/lifecycle/engine/w.rs",
+      "use super::super::{self as lifecycle, Error};\npub fn step() -> Result<(), Error> { let _ = lifecycle::Error; Ok(()) }\n",
+    );
+    // And server-rpc importing `crate::core::lifecycle` MUST trigger forbid_imports against server-lifecycle (not hide under server-core)
+    writeFile(
+      root,
+      "crates/srv/src/rpc/handler.rs",
+      "use crate::core::lifecycle;\npub fn call() -> lifecycle::Error { lifecycle::Error }\n",
+    );
+
+    // 2. Clean Rust module tree with `mod child;` + `pub use child::Item;` + child `use super::CleanError;` -> NOT a cycle!
+    writeFile(
+      root,
+      "crates/srv/src/core/clean/mod.rs",
+      "mod child;\npub use child::Item;\npub struct CleanError;\n",
+    );
+    writeFile(
+      root,
+      "crates/srv/src/core/clean/child.rs",
+      "use super::CleanError;\npub struct Item;\npub fn make() -> Result<Item, CleanError> { Ok(Item) }\n",
+    );
+
+    // 3. Real Rust mod.rs logic cycle (non-reexport `use script::...` + child `use super::...`)
+    writeFile(
+      root,
+      "crates/srv/src/core/compile/mod.rs",
+      "mod script;\nuse script::render_cmd;\npub const IMAGE: &str = \"img\";\npub fn run() -> &'static str { render_cmd() }\n",
+    );
+    writeFile(
+      root,
+      "crates/srv/src/core/compile/script.rs",
+      "use super::IMAGE;\npub fn render_cmd() -> &'static str { IMAGE }\n",
+    );
+
+    // 4. Real 4-file cross-directory Rust import cycle: tools/mod.rs -> output.rs -> compact.rs -> tools/wait.rs -> tools/mod.rs
+    writeFile(
+      root,
+      "crates/cli/src/ai/tools/mod.rs",
+      "pub mod wait;\nuse crate::ai::output::log_line;\npub trait Toolbox {}\npub fn init() { log_line(); }\n",
+    );
+    writeFile(
+      root,
+      "crates/cli/src/ai/output.rs",
+      "use crate::ai::compact::truncate_utf8;\npub fn log_line() { let _ = truncate_utf8(\"hi\"); }\n",
+    );
+    writeFile(
+      root,
+      "crates/cli/src/ai/compact.rs",
+      "use crate::ai::tools::wait::WAIT_TOOL;\npub fn truncate_utf8(s: &str) -> &'static str { let _ = s; WAIT_TOOL }\n",
+    );
+    writeFile(
+      root,
+      "crates/cli/src/ai/tools/wait.rs",
+      "use super::Toolbox;\npub const WAIT_TOOL: &str = \"wait\";\npub struct WaitBox;\nimpl Toolbox for WaitBox {}\n",
+    );
+
+    // 5. Real cross-directory TypeScript cycle: a/alpha.ts <-> b/beta.ts
+    writeFile(
+      root,
+      "web/src/a/alpha.ts",
+      'import { beta } from "../b/beta";\nexport function alpha(n: number): number { return n > 0 ? beta(n - 1) : 0; }\n',
+    );
+    writeFile(
+      root,
+      "web/src/b/beta.ts",
+      'import { alpha } from "../a/alpha";\nexport function beta(n: number): number { return n > 0 ? alpha(n - 1) : 1; }\n',
+    );
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+
+    // Zero phantom component cycles between server-lifecycle and server-core
+    assert.deepEqual(res.dependency_graph.cycles, []);
+    // Real forbid_imports violation on server-rpc -> server-lifecycle IS caught
+    assert.equal(
+      res.violations.some((v) => v.file === "crates/srv/src/rpc/handler.rs" && v.detail.includes("server-lifecycle")),
+      true,
+    );
+
+    // Whole-repo file import cycles catch all 3 real cycles and spare clean mod.rs + pub use facade
+    const cycles = res.code_graph.leads.modularity.import_cycles;
+    assert.equal(cycles.length, 3);
+    const aiCycle = cycles.find((c) => c.files.includes("crates/cli/src/ai/compact.rs"));
+    assert.ok(aiCycle, "expected 4-file cross-directory cli-ai cycle");
+    assert.equal(aiCycle.scope_kind, "cross_directory");
+    assert.equal(aiCycle.file_count, 4);
+    assert.ok(aiCycle.edges.some((e) => e.from === "crates/cli/src/ai/compact.rs" && e.to === "crates/cli/src/ai/tools/wait.rs"));
+
+    const compileCycle = cycles.find((c) => c.files.includes("crates/srv/src/core/compile/mod.rs"));
+    assert.ok(compileCycle, "expected mod.rs logic cycle in core/compile");
+    assert.equal(compileCycle.scope_kind, "same_directory");
+    assert.equal(compileCycle.file_count, 2);
+
+    const tsCycle = cycles.find((c) => c.files.includes("web/src/a/alpha.ts"));
+    assert.ok(tsCycle, "expected cross-directory TypeScript cycle");
+    assert.equal(tsCycle.scope_kind, "cross_directory");
+    assert.equal(tsCycle.file_count, 2);
+
+    // Clean module with `mod child;` + `pub use child::Item;` is NOT flagged
+    assert.equal(cycles.some((c) => c.files.includes("crates/srv/src/core/clean/mod.rs")), false);
+
+    // Visualizer reflects the exact same 3 real file cycles and excludes `mod::` fake edges
+    const viz = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(viz.component_cycles.length, 0);
+    assert.equal(viz.file_cycles.length, 3);
+    assert.equal(viz.meta.cycles_count, 3);
+    const cleanMod = viz.files.find((f) => f.path === "crates/srv/src/core/clean/mod.rs");
+    assert.equal(cleanMod.in_sibling_cycle, false);
+    const compactFile = viz.files.find((f) => f.path === "crates/cli/src/ai/compact.rs");
+    assert.equal(compactFile.in_sibling_cycle, true);
+
+    // Component-level graph marks components containing internal file cycles with hasCycle
+    const vizIdx = indexModel(viz);
+    const compGraph = buildGraphForView(viz, vizIdx, { level: "components" });
+    const aiCompNode = compGraph.nodes.find((n) => n.id === "cli-ai");
+    assert.equal(aiCompNode.hasCycle, true);
+
+    // Language filter keeps only TS file cycle when filtered to typescript
+    const tsViz = filterModelByLanguages(viz, new Set(["typescript"]));
+    assert.equal(tsViz.file_cycles.length, 1);
+    assert.equal(tsViz.meta.cycles_count, 1);
+    assert.deepEqual(tsViz.file_cycles[0], ["web/src/a/alpha.ts", "web/src/b/beta.ts"]);
   });
 });

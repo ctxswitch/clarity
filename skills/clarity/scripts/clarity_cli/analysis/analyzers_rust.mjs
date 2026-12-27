@@ -360,6 +360,7 @@ export function analyzeRust(absPath, norm) {
         line: lineNumberAt(joined, m.index),
         resolvedPath,
         isLocal: true,
+        isModDecl: true,
       });
     }
   }

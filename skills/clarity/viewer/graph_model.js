@@ -178,6 +178,10 @@
       in_cycle: cycleEdgeSet.has(`${e.from}=>${e.to}`),
     }));
 
+    const fileCycles = (rawModel.file_cycles || []).filter(
+      (cyc) => Array.isArray(cyc) && cyc.length >= 2 && cyc.every((p) => keptFilePaths.has(p)),
+    );
+
     const oldToNewSymId = new Map();
     const symbols = [];
     for (const t of rawModel.symbols || []) {
@@ -203,13 +207,16 @@
         symbols_count: symbols.length,
         call_edges_count: callEdges.length,
         violations_count: violationsCount,
-        cycles_count: componentCycles.length,
+        cycles_count: componentCycles.length + fileCycles.length,
+        component_cycles_count: componentCycles.length,
+        file_cycles_count: fileCycles.length,
         fragmentation_count: Object.keys(fragmentationDirs).length,
         open_findings_count: openFindingIds.size,
       },
       components,
       component_edges: componentEdges,
       component_cycles: componentCycles,
+      file_cycles: fileCycles,
       files,
       file_edges: fileEdges,
       fragmentation_dirs: fragmentationDirs,
@@ -262,9 +269,28 @@
   }
 
   function buildComponentsGraph(model) {
+    const compsWithFileCycles = new Map();
+    for (const cyc of model.file_cycles || []) {
+      const comps = new Set();
+      for (const p of cyc) {
+        const f = model.files.find((x) => x.path === p);
+        if (f) comps.add(f.component);
+      }
+      for (const cName of comps) {
+        compsWithFileCycles.set(cName, (compsWithFileCycles.get(cName) || 0) + 1);
+      }
+    }
+    const compsInCompCycle = new Set();
+    for (const cyc of model.component_cycles || []) {
+      for (const cName of cyc) compsInCompCycle.add(cName);
+    }
+
     const nodes = model.components.map((c) => {
       const badges = [];
+      const fileCycleCount = compsWithFileCycles.get(c.name) || 0;
+      const inCompCycle = compsInCompCycle.has(c.name);
       if (c.violations.length) badges.push({ text: `${c.violations.length} P0`, cls: "danger" });
+      if (fileCycleCount > 0) badges.push({ text: `${fileCycleCount} cycle`, cls: "warn" });
       if (c.fragmentation_dirs.length) badges.push({ text: `${c.fragmentation_dirs.length} frag`, cls: "warn" });
       if (c.open_findings.length) badges.push({ text: `${c.open_findings.length} open`, cls: "accent" });
       return {
@@ -275,6 +301,7 @@
         sub: `${c.files} files · ${c.loc.toLocaleString()} LOC`,
         badges,
         hasViolation: c.violations.length > 0,
+        hasCycle: inCompCycle || fileCycleCount > 0,
         hasFrag: c.fragmentation_dirs.length > 0,
         hasLedger: c.open_findings.length > 0,
       };
@@ -308,6 +335,7 @@
         group: f.dir,
         badges,
         hasViolation: f.violations.length > 0,
+        hasCycle: Boolean(f.in_sibling_cycle),
         hasFrag: f.in_sibling_cycle || Boolean(model.fragmentation_dirs[f.dir]),
         hasLedger: f.open_findings.length > 0,
       };

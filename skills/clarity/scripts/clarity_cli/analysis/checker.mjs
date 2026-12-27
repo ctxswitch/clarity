@@ -2,6 +2,8 @@
  * Deterministic boundary, dependency-graph, and fragmentation checker.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { analyzeFile, loadProjectResolvers } from "./analyzers.mjs";
 import { globMatch } from "../core/config.mjs";
 import { detectDeadCode } from "./dead_code.mjs";
@@ -10,9 +12,25 @@ import { collectTargetFiles, relativeCandidates, walkRepoFiles } from "./files.m
 import { detectFragmentation, findCycles } from "./fragmentation.mjs";
 import { buildOrUpdateCodeGraph, projectCodeGraph } from "./graph.mjs";
 
-export function resolveImportTargetComponent(cfg, imp) {
+function isExistingRepoFile(repoRoot, relPath) {
+  try {
+    return fs.statSync(path.join(repoRoot, relPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function resolveImportTargetComponent(cfg, imp, existingFiles = null) {
   if (imp.resolvedPath) {
-    for (const cand of relativeCandidates(imp.resolvedPath)) {
+    const cands = relativeCandidates(imp.resolvedPath);
+    for (const cand of cands) {
+      const exists = existingFiles ? existingFiles.has(cand) : isExistingRepoFile(cfg.repoRoot, cand);
+      if (exists) {
+        const owner = cfg.ownerFor(cand);
+        if (owner) return owner.name;
+      }
+    }
+    for (const cand of cands) {
       const owner = cfg.ownerFor(cand);
       if (owner) return owner.name;
     }
@@ -29,14 +47,17 @@ export function resolveImportTargetComponent(cfg, imp) {
   return null;
 }
 
-function importMatchesForbidden(cfg, imp, rule) {
+function importMatchesForbidden(cfg, imp, rule, existingFiles = null) {
   const targetComp = cfg.componentByName(rule);
   if (targetComp) {
-    return resolveImportTargetComponent(cfg, imp) === targetComp.name;
+    return resolveImportTargetComponent(cfg, imp, existingFiles) === targetComp.name;
   }
 
   if (imp.resolvedPath && (rule.includes("/") || rule.includes("*"))) {
-    if (relativeCandidates(imp.resolvedPath).some((cand) => globMatch(cand, rule))) {
+    const cands = relativeCandidates(imp.resolvedPath);
+    const existing = cands.filter((cand) => (existingFiles ? existingFiles.has(cand) : isExistingRepoFile(cfg.repoRoot, cand)));
+    const toCheck = existing.length > 0 ? existing : cands;
+    if (toCheck.some((cand) => globMatch(cand, rule))) {
       return true;
     }
   }
@@ -55,7 +76,7 @@ function importMatchesForbidden(cfg, imp, rule) {
   );
 }
 
-export function checkSingleFile(cfg, analysis, { applyWaivers = true } = {}) {
+export function checkSingleFile(cfg, analysis, { applyWaivers = true, existingFiles = null } = {}) {
   const comp = cfg.ownerFor(analysis.relPath);
   const compName = comp ? comp.name : "unowned";
   const violations = [];
@@ -77,8 +98,9 @@ export function checkSingleFile(cfg, analysis, { applyWaivers = true } = {}) {
   if (comp && comp.forbid_imports.length > 0) {
     const seenLineRules = new Set();
     for (const imp of analysis.imports) {
+      if (imp.isModDecl) continue;
       for (const rule of comp.forbid_imports) {
-        if (importMatchesForbidden(cfg, imp, rule)) {
+        if (importMatchesForbidden(cfg, imp, rule, existingFiles)) {
           const key = `${imp.line}:${rule}`;
           if (!seenLineRules.has(key)) {
             seenLineRules.add(key);
@@ -157,6 +179,7 @@ export function computeNeighbors(cfg, targetAnalyses, tsAliases) {
 
 export function runCheck(cfg, opts = {}) {
   const { files, scope } = collectTargetFiles(cfg, opts);
+  const existingFiles = opts.scanAll ? new Set(files) : new Set(walkRepoFiles(cfg));
   const tsAliases = loadProjectResolvers(cfg.repoRoot);
   const byComponent = {};
   const fileMetrics = {};
@@ -193,7 +216,8 @@ export function runCheck(cfg, opts = {}) {
 
     if (comp && !analysis.isTestFile) {
       for (const imp of analysis.imports) {
-        const targetName = resolveImportTargetComponent(cfg, imp);
+        if (imp.isModDecl) continue;
+        const targetName = resolveImportTargetComponent(cfg, imp, existingFiles);
         if (targetName && targetName !== comp.name) {
           const key = `${comp.name}=>${targetName}`;
           edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
@@ -201,7 +225,7 @@ export function runCheck(cfg, opts = {}) {
       }
     }
 
-    for (const v of checkSingleFile(cfg, analysis)) {
+    for (const v of checkSingleFile(cfg, analysis, { existingFiles })) {
       if (v.waived_by) waivedViolations.push(v);
       else violations.push(v);
     }
@@ -214,7 +238,7 @@ export function runCheck(cfg, opts = {}) {
     edges.push({ from, to, count });
     (adjacency[from] ??= []).push(to);
   }
-  const cycles = findCycles(adjacency);
+  const cycles = findCycles(adjacency, 8);
 
   const sortedByComponent = {};
   for (const key of Object.keys(byComponent).sort()) {
