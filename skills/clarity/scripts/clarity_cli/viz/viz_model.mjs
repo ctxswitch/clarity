@@ -17,13 +17,12 @@ import {
   findStronglyConnectedComponents,
   isParentBarrelReexport,
 } from "../analysis/fragmentation.mjs";
-import { isAnnotationFresh, loadGraph } from "../core/graph_store.mjs";
+import { isAnnotationFresh, loadAnnotations } from "../core/graph_store.mjs";
 import { listFindings } from "../core/ledger.mjs";
 import { extractFileSymbols, resolveCallEdges } from "../analysis/symbols.mjs";
 
 function createFreshAnnotationChecker(cfg) {
-  const cached = loadGraph(cfg);
-  const annotations = cached?.annotations;
+  const annotations = loadAnnotations(cfg);
   if (!annotations || typeof annotations !== "object" || Object.keys(annotations).length === 0) {
     return () => false;
   }

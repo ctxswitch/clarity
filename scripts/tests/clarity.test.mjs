@@ -10,7 +10,7 @@ import { runCheck } from "../../skills/clarity/scripts/clarity_cli/analysis/chec
 import { detectDocDrift } from "../../skills/clarity/scripts/clarity_cli/analysis/docs.mjs";
 import { findCycles } from "../../skills/clarity/scripts/clarity_cli/analysis/fragmentation.mjs";
 import { globMatch, loadBoundaries } from "../../skills/clarity/scripts/clarity_cli/core/config.mjs";
-import { annotateSignal, graphPath, loadGraph } from "../../skills/clarity/scripts/clarity_cli/core/graph_store.mjs";
+import { annotationsPath, annotateSignal, graphPath, loadAnnotations, loadGraph } from "../../skills/clarity/scripts/clarity_cli/core/graph_store.mjs";
 import { extractFileSymbols } from "../../skills/clarity/scripts/clarity_cli/analysis/symbols.mjs";
 import { runDiscover } from "../../skills/clarity/scripts/clarity_cli/analysis/discover.mjs";
 import { runDoctor } from "../../skills/clarity/scripts/clarity_cli/analysis/doctor.mjs";
@@ -2277,23 +2277,44 @@ test("detects continuation splits, single-owner sibling shards, over-sharded sma
     const vizAfter = buildVisualizationModel(cfg, { scanAll: true });
     assert.equal(Boolean(vizAfter.fragmentation_dirs["crates/app/src/mock"]), false);
 
-    // Schema upgrade invalidates cached parsed `files` (triggering rebuild) while PRESERVING `annotations`!
+    // Annotations live in dedicated committed `.clarity/annotations.json`; `graph.json` is cache-only & auto-gitignored
     const gp = graphPath(cfg);
-    const downgraded = JSON.parse(fs.readFileSync(gp, "utf8"));
-    downgraded.schema = 1;
-    fs.writeFileSync(gp, JSON.stringify(downgraded, null, 2));
+    const ap = annotationsPath(cfg);
+    assert.equal(fs.existsSync(ap), true);
+    const savedAnnotations = JSON.parse(fs.readFileSync(ap, "utf8"));
+    assert.ok(savedAnnotations.annotations["frag:crates/app/src/mock"]);
+    const rawCache = JSON.parse(fs.readFileSync(gp, "utf8"));
+    assert.equal("annotations" in rawCache, false, "cache-only graph.json must not embed annotations");
+    const giText = fs.readFileSync(path.join(root, ".clarity", ".gitignore"), "utf8");
+    assert.match(giText, /^graph\.json$/m);
+
+    // Fresh-clone simulation: deleting gitignored graph.json preserves committed annotations in BOTH viz & rebuild
+    fs.unlinkSync(gp);
+    assert.ok(loadAnnotations(cfg)["frag:crates/app/src/mock"]);
+    const vizNoCache = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(Boolean(vizNoCache.fragmentation_dirs["crates/app/src/mock"]), false);
+
+    const rebuiltFromClone = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
+    assert.equal(rebuiltFromClone.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
+    assert.equal(loadGraph(cfg).schema, 4);
+    assert.ok(loadGraph(cfg).annotations["frag:crates/app/src/mock"]);
+
+    // Legacy migration: inline annotations inside an older schema graph.json auto-migrate to annotations.json
+    fs.unlinkSync(ap);
+    const legacy = JSON.parse(fs.readFileSync(gp, "utf8"));
+    legacy.schema = 1;
+    legacy.annotations = savedAnnotations.annotations;
+    fs.writeFileSync(gp, JSON.stringify(legacy, null, 2));
 
     const loaded = loadGraph(cfg);
     assert.equal(loaded.stale_schema, true);
     assert.deepEqual(loaded.files, {});
     assert.ok(loaded.annotations["frag:crates/app/src/mock"]);
 
-    const vizAcrossUpgrade = buildVisualizationModel(cfg, { scanAll: true });
-    assert.equal(Boolean(vizAcrossUpgrade.fragmentation_dirs["crates/app/src/mock"]), false);
-
     const rebuilt = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
     assert.equal(rebuilt.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
-    assert.equal(loadGraph(cfg).schema, 4);
+    assert.equal(fs.existsSync(ap), true, "legacy inline annotations should auto-migrate to annotations.json");
+    assert.equal("annotations" in JSON.parse(fs.readFileSync(gp, "utf8")), false);
     assert.ok(loadGraph(cfg).annotations["frag:crates/app/src/mock"]);
   });
 });
