@@ -2092,3 +2092,75 @@ test("emits deterministic P1 component_cycle violations and honors component_cyc
     assert.equal(doc.issues.some((i) => i.kind === "dead_waiver"), false);
   });
 });
+
+test("clarity ledger add holds import_cycle dismissals in pending_cycle_approvals until explicitly approved with --approve-cycle-waivers", () => {
+  const clarityBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/clarity/scripts/clarity");
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [{ name: "web", paths: ["web/src/**"] }],
+      }),
+    );
+    writeFile(root, "web/src/a/alpha.ts", 'import { beta } from "../b/beta";\nexport function alpha(n: number) { return n > 0 ? beta(n - 1) : 0; }\n');
+    writeFile(root, "web/src/b/beta.ts", 'import { alpha } from "../a/alpha";\nexport function beta(n: number) { return n > 0 ? alpha(n - 1) : 1; }\n');
+    writeFile(root, "web/src/wrap.ts", 'import { alpha } from "./a/alpha";\nexport function tinyWrap(n: number) { return alpha(n); }\n');
+
+    const cfg = loadBoundaries(root);
+    initLedger(root);
+    const first = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
+    assert.equal(first.code_graph.leads.modularity.import_cycles.length, 1);
+    const cycKey = first.code_graph.leads.modularity.import_cycles[0].signal_key;
+
+    const payloadPath = path.join(root, "audit-out.json");
+    fs.writeFileSync(
+      payloadPath,
+      JSON.stringify({
+        findings: [],
+        dismissed_signals: [
+          {
+            signal_key: cycKey,
+            files: ["web/src/a/alpha.ts", "web/src/b/beta.ts"],
+            verdict: "benign",
+            note: "Proposing benign dismissal",
+          },
+          {
+            signal_key: "single_wrapper:web/src/wrap.ts:tinyWrap",
+            files: ["web/src/wrap.ts"],
+            verdict: "benign",
+            note: "Public API alias",
+          },
+        ],
+      }),
+    );
+
+    // 1. Default `ledger add` persists non-cycle signal, but HOLDS cycle dismissal in pending_cycle_approvals
+    const out1 = JSON.parse(
+      execFileSync(clarityBin, ["ledger", "add", "--json", payloadPath], { cwd: root, encoding: "utf8" }),
+    );
+    assert.equal(out1.annotated_signals.length, 1);
+    assert.equal(out1.annotated_signals[0].key, "single_wrapper:web/src/wrap.ts:tinyWrap");
+    assert.equal(out1.pending_cycle_approvals.length, 1);
+    assert.equal(out1.pending_cycle_approvals[0].signal_key, cycKey);
+    assert.equal(out1.pending_cycle_approvals[0].requires_user_approval, true);
+
+    // Cycle is STILL unsuppressed on subsequent check!
+    const afterHeld = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(afterHeld.code_graph.leads.modularity.import_cycles.length, 1);
+
+    // 2. Only with explicit `--approve-cycle-waivers` (after user allows it) does it persist into .clarity/graph.json
+    const out2 = JSON.parse(
+      execFileSync(clarityBin, ["ledger", "add", "--json", payloadPath, "--approve-cycle-waivers"], {
+        cwd: root,
+        encoding: "utf8",
+      }),
+    );
+    assert.equal(out2.pending_cycle_approvals, undefined);
+    assert.equal(out2.annotated_signals.some((a) => a.key === cycKey), true);
+
+    const afterApproved = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(afterApproved.code_graph.leads.modularity.import_cycles.length, 0);
+  });
+});
