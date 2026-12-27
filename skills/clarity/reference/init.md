@@ -39,6 +39,7 @@ For each cohesive component or domain module, draft (**treat code, imports, and 
 
 Also draft repo-level defaults:
 - `base_branch` (e.g., `"main"`)
+- `preferences` *(optional)*: repo-level structural preferences (all default `false`), e.g. `{ "no_inline_tests": true }` to enforce keeping unit tests out of inline `#[cfg(test)] mod tests { ... }` / Zig `test "..." { ... }` blocks and in separate `*_test` files (`#[cfg(test)] #[path = "..._test.rs"] mod tests;`).
 - `rules`: 2–6 short, sticky **named architectural rules** (`id`, `name`, `statement`, optional `applies_to` component names or `["*"]`). Named rules surface automatically in `clarity context` and `clarity check` (`applicable_rules`) and are cited directly in findings.
 - `verify_commands`: cover **every** active language stack in `discover.packages` (Rust, UI/TS, Go, Python) using `discover.suggested_verify_commands` (preferring composite `Makefile` targets like `make ui-check` over redundant individual scripts when both exist).
 

@@ -90,6 +90,19 @@ export function checkSingleFile(cfg, analysis, { applyWaivers = true } = {}) {
     }
   }
 
+  if (cfg.preferences?.no_inline_tests && (analysis.inlineTestLines || 0) > 0) {
+    const hint =
+      analysis.language === "rust"
+        ? 'move inline tests to a sibling *_test.rs file (e.g. `#[cfg(test)] #[path = "..._test.rs"] mod tests;`)'
+        : "move inline tests to a separate *_test file";
+    pushViolation(
+      "no_inline_tests",
+      "P1",
+      analysis.inlineTestLine || 1,
+      `inline test block (${analysis.inlineTestLines} lines) violates preference \`no_inline_tests\` — ${hint}`,
+    );
+  }
+
   return violations;
 }
 

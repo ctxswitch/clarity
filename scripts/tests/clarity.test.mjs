@@ -1698,3 +1698,110 @@ test("detects deep parent-climbing imports (>= 2 levels up) across Rust, TypeScr
     assert.equal(byFile.has("py/pkg/features/auth/clean.py"), false);
   });
 });
+
+test("optional preferences.no_inline_tests flags inline Rust/Zig test blocks while sparing out-of-line mod declarations, *_test files, and waivers", () => {
+  withTempDir((root) => {
+    const baseBoundaries = {
+      schema: 1,
+      components: [
+        { name: "core", paths: ["rs/src/**", "zig/src/**"] },
+      ],
+    };
+    writeFile(root, ".clarity/boundaries.json", JSON.stringify(baseBoundaries));
+
+    writeFile(
+      root,
+      "rs/src/inline_mod.rs",
+      [
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }",
+        "#[cfg(test)]",
+        "mod tests {",
+        "  use super::*;",
+        "  #[test] fn works() { assert_eq!(add(1, 2), 3); }",
+        "}",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "rs/src/inline_fn.rs",
+      [
+        "pub fn sub(a: i32, b: i32) -> i32 { a - b }",
+        "#[test]",
+        "fn inline_standalone() { assert_eq!(sub(3, 1), 2); }",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "rs/src/separated.rs",
+      [
+        "pub fn mul(a: i32, b: i32) -> i32 { a * b }",
+        "#[cfg(test)]",
+        '#[path = "separated_test.rs"]',
+        "mod tests;",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "rs/src/separated_test.rs",
+      "use super::*;\n#[test] fn works() { assert_eq!(mul(2, 3), 6); }\n",
+    );
+    writeFile(
+      root,
+      "rs/src/waived_inline.rs",
+      "pub fn ok() -> bool { true }\n#[cfg(test)]\nmod tests { #[test] fn t() { assert!(super::ok()); } }\n",
+    );
+    writeFile(
+      root,
+      "zig/src/calc.zig",
+      'pub fn inc(x: i32) i32 { return x + 1; }\ntest "inc" {\n  _ = inc(1);\n}\n',
+    );
+    writeFile(
+      root,
+      "zig/src/calc_test.zig",
+      'const calc = @import("calc.zig");\ntest "ok" { _ = calc.inc(1); }\n',
+    );
+
+    // 1. Default (opt-in disabled): zero no_inline_tests violations
+    const offRes = runCheck(loadBoundaries(root), { scanAll: true });
+    assert.equal(offRes.violations.filter((v) => v.rule === "no_inline_tests").length, 0);
+
+    // 2. Opt-in enabled (with a narrow waiver on waived_inline.rs)
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        ...baseBoundaries,
+        preferences: { no_inline_tests: true },
+        waivers: [
+          {
+            id: "W1",
+            rule: "no_inline_tests",
+            target: "rs/src/waived_inline.rs",
+            reason: "Legacy macro test kept inline",
+          },
+        ],
+      }),
+    );
+
+    const onCfg = loadBoundaries(root);
+    assert.equal(onCfg.preferences.no_inline_tests, true);
+    const onRes = runCheck(onCfg, { scanAll: true });
+    const inlineViols = onRes.violations.filter((v) => v.rule === "no_inline_tests");
+    assert.deepEqual(
+      inlineViols.map((v) => ({ file: v.file, severity: v.severity, line: v.line })).sort((a, b) => a.file.localeCompare(b.file)),
+      [
+        { file: "rs/src/inline_fn.rs", severity: "P1", line: 2 },
+        { file: "rs/src/inline_mod.rs", severity: "P1", line: 2 },
+        { file: "zig/src/calc.zig", severity: "P1", line: 2 },
+      ],
+    );
+    // Out-of-line `#[cfg(test)] #[path = "separated_test.rs"] mod tests;`, sibling *_test files, and waived file are all clean
+    assert.equal(inlineViols.some((v) => v.file === "rs/src/separated.rs"), false);
+    assert.equal(inlineViols.some((v) => v.file === "rs/src/separated_test.rs"), false);
+    assert.equal(inlineViols.some((v) => v.file === "zig/src/calc_test.zig"), false);
+    assert.equal(
+      onRes.waived_violations.some((v) => v.rule === "no_inline_tests" && v.file === "rs/src/waived_inline.rs" && v.waived_by === "W1"),
+      true,
+    );
+  });
+});

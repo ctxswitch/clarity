@@ -165,6 +165,11 @@ export function loadBoundaries(repoRootOverride, configPathOverride) {
     revisit: String(w.revisit || ""),
   }));
 
+  const rawPrefs = raw.preferences && typeof raw.preferences === "object" ? raw.preferences : {};
+  const preferences = {
+    no_inline_tests: Boolean(rawPrefs.no_inline_tests ?? raw.no_inline_tests ?? false),
+  };
+
   const cfg = {
     repoRoot,
     configPath,
@@ -174,6 +179,7 @@ export function loadBoundaries(repoRootOverride, configPathOverride) {
     ignorePaths,
     verifyCommands: (raw.verify_commands || []).map(String),
     hooksEnabled: raw.hooks?.enabled !== false,
+    preferences,
     rules,
     components,
     waivers,

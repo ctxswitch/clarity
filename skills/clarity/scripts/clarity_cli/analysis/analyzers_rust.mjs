@@ -169,7 +169,17 @@ export function lineNumberAt(text, offset) {
 
 function isRustTestFile(norm) {
   const parts = norm.split("/");
-  return parts.slice(0, -1).includes("tests") || norm.endsWith("_test.rs");
+  const base = parts[parts.length - 1] || "";
+  return (
+    parts.slice(0, -1).includes("tests") ||
+    base.endsWith("_test.rs") ||
+    base.endsWith("_tests.rs") ||
+    base === "tests.rs"
+  );
+}
+
+function isRustTestFnAttr(cleanedLine) {
+  return /#\[\s*(?:[\w:]+::)?(?:test|rstest|test_case)\b/.test(cleanedLine);
 }
 
 export function rustTestLineMask(lines) {
@@ -202,6 +212,47 @@ export function rustTestLineMask(lines) {
     }
   }
   return mask;
+}
+
+/**
+ * Detect actual inline test blocks (`#[cfg(test)] mod tests { ... }` or standalone `#[test] fn ... { ... }`),
+ * explicitly ignoring out-of-line test module declarations (`#[cfg(test)] mod tests;` / `#[path = "..."] mod tests;`).
+ */
+function detectRustInlineTests(lines, strippedLines) {
+  let pendingStart = -1;
+  let braceDepth = 0;
+  let inlineLines = 0;
+  let firstLine = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const cleaned = strippedLines[i] || "";
+    const opens = (cleaned.match(/\{/g) || []).length;
+    const closes = (cleaned.match(/\}/g) || []).length;
+
+    if (braceDepth > 0) {
+      inlineLines += 1;
+      braceDepth = Math.max(0, braceDepth + opens - closes);
+      continue;
+    }
+
+    if (pendingStart === -1 && (isRustCfgTestAttr(cleaned) || isRustTestFnAttr(cleaned))) {
+      pendingStart = i;
+    }
+
+    if (pendingStart !== -1) {
+      if (opens > 0) {
+        if (firstLine === 0) firstLine = pendingStart + 1;
+        inlineLines += i - pendingStart + 1;
+        braceDepth = Math.max(0, opens - closes);
+        pendingStart = -1;
+      } else if (cleaned.includes(";") && !cleaned.trimStart().startsWith("#[")) {
+        // Out-of-line declaration (`#[cfg(test)] mod tests;` or `#[path = "foo_test.rs"] mod tests;`) — NOT inline
+        pendingStart = -1;
+      }
+    }
+  }
+
+  return { inlineTestLines: inlineLines, inlineTestLine: firstLine };
 }
 
 export function expandRustUse(spec) {
@@ -347,12 +398,15 @@ export function analyzeRust(absPath, norm) {
     });
   }
   const inherentImpls = extractInherentImpls(joined);
+  const { inlineTestLines, inlineTestLine } = detectRustInlineTests(lines, strippedLines);
   return {
     relPath: norm,
     language: "rust",
     isTestFile: false,
     totalLoc: lines.length,
     nonTestLoc,
+    inlineTestLines,
+    inlineTestLine,
     imports,
     inherentImpls,
   };

@@ -517,9 +517,13 @@ export function analyzeZig(absPath, norm) {
 
   const mask = zigTestLineMask(lines);
   let nonTestLoc = 0;
+  let inlineTestLines = 0;
+  let inlineTestLine = 0;
   const nonTestLines = [];
   for (let i = 0; i < lines.length; i += 1) {
     if (mask[i]) {
+      inlineTestLines += 1;
+      if (inlineTestLine === 0) inlineTestLine = i + 1;
       nonTestLines.push("");
     } else {
       nonTestLoc += 1;
@@ -539,5 +543,14 @@ export function analyzeZig(absPath, norm) {
       isLocal: isFile,
     });
   }
-  return { relPath: norm, language: "zig", isTestFile: false, totalLoc: lines.length, nonTestLoc, imports };
+  return {
+    relPath: norm,
+    language: "zig",
+    isTestFile: false,
+    totalLoc: lines.length,
+    nonTestLoc,
+    inlineTestLines,
+    inlineTestLine,
+    imports,
+  };
 }

@@ -71,6 +71,7 @@ function cmdContext(argv) {
     components: cfg.components.map((c) => ({ name: c.name, paths: c.paths, owns: c.owns })),
     rules: cfg.rules,
     rules_count: cfg.rules.length,
+    preferences: cfg.preferences,
     waivers_count: cfg.waivers.length,
     verify_commands_count: cfg.verifyCommands.length,
     changed_files_count: changed.length,
@@ -93,6 +94,12 @@ function cmdContext(argv) {
     );
     if (cfg.rules.length > 0) {
       console.log(`RULES: ${cfg.rules.map((r) => r.name).join(" | ")}`);
+    }
+    const enabledPrefs = Object.entries(cfg.preferences || {})
+      .filter(([, v]) => Boolean(v))
+      .map(([k]) => k);
+    if (enabledPrefs.length > 0) {
+      console.log(`PREFERENCES: ${enabledPrefs.join(", ")}`);
     }
   }
   const s = openSummary.by_severity;
