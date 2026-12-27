@@ -19,7 +19,7 @@ Note starting file counts, per-file `file_metrics` (`non_test_loc`), and overlap
 
 ## Step 2: Hunt for deletion and simplification opportunities
 
-Read the target files and their real callers (never guess whether an abstraction has a second caller—search for references). Apply the **Deletion Test** and **Cold-Read Hop Count**:
+Read the target files and their real callers (starting with `code_graph.leads.simplicity.{single_caller_wrappers, single_impl_traits}` and `dead_code_signals` from `clarity check --graph --json`—never guess whether an abstraction has a second caller; verify references in real code). Apply the **Deletion Test** and **Cold-Read Hop Count**:
 
 - **Delete unnecessary abstractions:**
   - Single-implementation traits/interfaces with no genuine boundary or test-double requirement → inline concrete type.

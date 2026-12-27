@@ -4,14 +4,13 @@
  */
 
 import { zigTestLineMask } from "./analyzers_lang.mjs";
+import { stripCommentsPreserveLines } from "./lexer.mjs";
 
 export const COMMON_NAMES = new Set([
   "new", "default", "from", "into", "clone", "fmt", "drop", "eq", "ne", "cmp", "hash",
   "get", "set", "len", "is_empty", "push", "pop", "insert", "remove", "clear", "iter",
-  "map", "filter", "collect", "unwrap", "expect", "ok", "err", "some", "none", "run",
-  "start", "stop", "init", "close", "open", "read", "write", "flush", "sync", "send",
-  "recv", "next", "parse", "build", "create", "update", "delete", "list", "check",
-  "validate", "handle", "process", "apply", "call", "render", "toString", "valueOf",
+  "map", "filter", "collect", "unwrap", "expect", "ok", "err", "some", "none",
+  "init", "close", "next", "call", "toString", "valueOf",
   "useState", "useEffect", "useMemo", "useCallback", "useRef", "useContext", "main",
   "if", "for", "while", "match", "switch", "catch", "return", "sizeof", "typeof",
   "async", "await", "super", "self", "this", "print", "println", "eprintln", "format",
@@ -26,28 +25,18 @@ const CONTROL_KEYWORDS = new Set([
   "guard", "try", "finally", "throw", "new", "delete", "case", "default", "elif", "unless",
 ]);
 
-export function stripStringsAndCommentsC(line) {
-  return line
-    .replace(/\/\/.*/g, "")
-    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, '""');
+export function stripStringsAndCommentsC(line, language = "typescript") {
+  return stripCommentsPreserveLines(line, language, { blankStrings: true });
 }
 
 function stripLineCommentForLang(raw, language) {
-  if (language === "python" || language === "ruby") {
-    return raw
-      .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, '""')
-      .replace(/#.*/, "");
-  }
-  if (language === "php") {
-    return stripStringsAndCommentsC(raw).replace(/#.*/, "");
-  }
-  return stripStringsAndCommentsC(raw);
+  return stripCommentsPreserveLines(raw, language, { blankStrings: true });
 }
 
 export function extractCallsFromBody(bodyLines, language) {
   const calls = new Set();
-  for (const raw of bodyLines) {
-    const line = stripLineCommentForLang(raw, language);
+  const cleanedLines = stripCommentsPreserveLines(bodyLines.join("\n"), language, { blankStrings: true }).split("\n");
+  for (const line of cleanedLines) {
     for (const m of line.matchAll(/(?:(\$?[A-Za-z_][A-Za-z0-9_]*)\s*(?:::|->|\.)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*(?:::<[^>]*>)?\s*\(/g)) {
       const qual = (m[1] || "").replace(/^\$/, "");
       const name = m[2];
@@ -65,7 +54,7 @@ export function extractCallsFromBody(bodyLines, language) {
   return [...calls];
 }
 
-export function findBraceEnd(lines, startIdx, { skipParens = false, afterArrow = false } = {}) {
+export function findBraceEnd(lines, startIdx, { skipParens = false, afterArrow = false, language = "typescript" } = {}) {
   let depth = 0;
   let parenDepth = 0;
   let sawOpen = false;
@@ -73,7 +62,7 @@ export function findBraceEnd(lines, startIdx, { skipParens = false, afterArrow =
   let sawArrow = !afterArrow;
 
   for (let i = startIdx; i < lines.length; i += 1) {
-    const cleaned = stripStringsAndCommentsC(lines[i]);
+    const cleaned = stripStringsAndCommentsC(lines[i], language);
     for (let j = 0; j < cleaned.length; j += 1) {
       const ch = cleaned[j];
       if (!sawOpen) {

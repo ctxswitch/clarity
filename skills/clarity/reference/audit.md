@@ -13,13 +13,13 @@ For `.clarity/` **config and ledger hygiene**, use [doctor.md](doctor.md).
 Run simple, unchained `clarity` commands in the main session:
 
 ```bash
-# Whole repo:
-<skill-dir>/scripts/clarity check --all --graph --json
+# Whole repo (persists incremental .clarity/graph.json cache for hash-pinned dismissed_signals):
+<skill-dir>/scripts/clarity check --all --graph --save-graph --json
 # Or diff / PR:
-<skill-dir>/scripts/clarity check --diff --graph --neighbors --json
-<skill-dir>/scripts/clarity diff --out .clarity/.tmp-audit-diff.patch --json
+<skill-dir>/scripts/clarity check --diff --graph --neighbors --save-graph --json
+<skill-dir>/scripts/clarity diff --json
 # Or arbitrary component/path:
-<skill-dir>/scripts/clarity check <target>... --graph --neighbors --json
+<skill-dir>/scripts/clarity check <target>... --graph --neighbors --save-graph --json
 ```
 
 Fetch open ledger findings:
@@ -30,28 +30,24 @@ Fetch open ledger findings:
 
 *(If the repo has a fast native dead-code linter already configured—such as `cargo clippy`, `knip`, `go vet`/`deadcode`, or `vulture`—you may capture its output in the main session for the auditor; never install new tools without asking.)*
 
-Delete `.clarity/.tmp-audit-diff.patch` after the audit completes (when created in diff mode).
+**Never** write diff patches or JSON slices to `.clarity/`, `.cache/`, or `/tmp/` for sub-agents to read—dot-dir and out-of-workspace reads trigger manual user approval prompts.
 
-### Large-Repo Hotspot & Sharding Rule (`files_scanned > 80`)
+## Step 2: Run isolated fresh-context audit (Whole-Scope, Never Sharded)
 
-Do not cram 200+ source files into a single sub-agent prompt—context saturation causes superficial skimming. When `files_scanned > 80` on a whole-repo audit:
-1. **Prioritize deterministic hotspots first:** components with `violations`, `cycles`, `fragmentation_signals`, `dead_code_signals`, `doc_drift`, highest cross-component edge fan-in/fan-out, or highest `non_test_loc`.
-2. **Shard cleanly by component (or top 2–4 hotspot components)** when parallel sub-agents are available, OR ask the user which top hotspot components to audit deeply while reporting the full deterministic snapshot across the entire repo. Always state the exact files inspected vs. total repo files in the report header.
+**Hard invariant (Zero Sharding, Zero Deferral, Zero Escape Hatches):** Delegate code inspection to **ONE fresh read-only sub-agent** for the entire requested scope (whole repo, component, path, or diff). **NEVER shard, chunk, partition, sample, "top 2–4 hotspot components only," or defer parts of the scope—not across multiple sub-agents and not even on large repositories.** Splitting or deferring an audit breaks big-picture cross-component visibility—causing auditors to miss cross-component duplication, split writers, parallel state machines, and layer drift, or to falsely dismiss systemic duplication as "benign local boilerplate." Only narrow scope when the user explicitly requests a narrower target (`audit <target>` or `audit diff`). Do not run inline just because it feels faster; breaking author confirmation bias is the core mechanism of `clarity`. Only fall back inline if no sub-agent tool is exposed, and prefix the report with `⚠️ DEGRADED: inline audit (no sub-agent tool exposed)`.
 
-## Step 2: Run isolated fresh-context audit
-
-**Hard invariant:** Delegate code inspection to **one fresh read-only sub-agent** (or sharded read-only sub-agents by component on large repos). Do not run inline just because it feels faster; breaking author confirmation bias is the core mechanism of `clarity`. Only fall back inline if no sub-agent tool is exposed, and prefix the report with `⚠️ DEGRADED: inline audit (no sub-agent tool exposed)`.
-
-Instruct the sub-agent to:
-1. **No-shell constraint:** Use **read-only file and search tools ONLY—never run shell commands**. Pass the exact target file list (from `by_component`), doc files (from `doc_drift.doc_files` when scanned), caller/callee file paths (from `neighbors`: `imports` and `imported_by`, when scoped), and `.clarity/.tmp-audit-diff.patch` (when auditing a diff/PR) directly in the prompt.
-2. Read `<skill-dir>/reference/anti-patterns.md`, `<skill-dir>/reference/scoring-rubric.md`, and `.clarity/boundaries.json` (if present) first.
-3. **Diff Attribution Rule *(when scope is `diff` / `pr`)*:** Rate **only** defects introduced or worsened by this diff. List untouched pre-existing `--graph` cycles for context only—never penalize a PR for pre-existing debt on unchanged lines. A pure mechanical rename touching an already-leaked file is pre-existing context; adding new logic that **extends** a leaked boundary is a `P0`.
-4. Inspect the deterministic output (`violations`, `applicable_rules`, `dependency_graph.edges`, `dependency_graph.cycles`, `fragmentation_signals`, `dead_code_signals`, `doc_drift`, `unowned_files`, `neighbors`, waivers) and read real source and doc files across the target scope. Treat `fragmentation_signals`, `dead_code_signals`, and `doc_drift` as **directional signals, not automatic verdicts**—verify each candidate in real code (accounting for dynamic dispatch, framework entrypoints, and intentional public library APIs) before reporting or dismissing it. Evaluate all 7 categories per [anti-patterns.md](anti-patterns.md) and [scoring-rubric.md](scoring-rubric.md), applying the **Paired-Pole Guardrails** so you neither ignore real defects nor pad low-value nits. Also check `fixed`, `still_open`, or `partially_fixed` for any overlapping open ledger findings.
-5. Return:
+In the parent session, read `<skill-dir>/reference/anti-patterns.md`, `<skill-dir>/reference/scoring-rubric.md`, and `.clarity/boundaries.json` (if present) **once**, then instruct the single fresh auditor:
+1. **No-shell & zero-dotdir-read constraint:** Use **read-only file and search tools on tracked repository source and doc files ONLY—never run shell commands, and never call `read_file` on `.clarity/`, `.agents/`, `.cache/`, or `/tmp/` files**. Pass the full scope's compact context directly inline in the prompt: target file list (`by_component`, `file_metrics`), doc files (`doc_drift.doc_files`), caller/callee file paths (`neighbors`), diff patch (when auditing a diff/PR), deterministic `violations`, `applicable_rules`, `dependency_graph`, `fragmentation_signals`, `dead_code_signals`, `doc_drift`, `unowned_files`, `code_graph` (`summary`, `baselines`, `leads.{duplication, simplicity, modularity}` including `similar_functions`, `redeclared_helpers`, `single_caller_wrappers`, `single_impl_traits`, `monolith_outliers`), active waivers, overlapping open ledger findings, plus a concise inline summary of the 7-category rubric and paired-pole guardrails.
+2. **Diff Attribution Rule *(when scope is `diff` / `pr`)*:** Rate **only** defects introduced or worsened by this diff. List untouched pre-existing `--graph` cycles for context only—never penalize a PR for pre-existing debt on unchanged lines. A pure mechanical rename touching an already-leaked file is pre-existing context; adding new logic that **extends** a leaked boundary is a `P0`.
+3. **Mandatory Two-Pass Evaluation Order (Anti-Anchoring) & 100% Signal Accounting:**
+   - **Pass 1 — Unanchored Code, Ownership & Duplication Sweep:** Read source and doc files across the entire scope directly—do not sample, skim, or defer files—evaluating all 7 categories (`ownership`, `modularity`, `correctness`, `duplication`, `simplicity`, `maintainability`, `documentation`) per [anti-patterns.md](anti-patterns.md) and [scoring-rubric.md](scoring-rubric.md) *before* triaging graph leads.
+   - **Pass 2 — Whole-Repo Graph Signal Verification:** Evaluate **every** surfaced `signal_key` across `fragmentation_signals`, `dead_code_signals`, `code_graph.leads.{duplication, simplicity, modularity}`, and `doc_drift` in full repository context. Treat deterministic leads as **high-recall directional signals, never automatic verdicts**—verify each candidate in real code (accounting for dynamic dispatch, framework entrypoints, and intentional public library APIs). Every surfaced `signal_key` MUST appear in either `findings` or `dismissed_signals` (`{ signal_key, files, verdict: "benign", note }`) with cited file:line evidence so Step 3 persists verified-benign signals into `.clarity/graph.json` pinned to each involved file's SHA-256 hash. Never dismiss a repo-wide cross-file duplication signal as `benign` just because one file looks small—judge it at full repository scale. Also check `fixed`, `still_open`, or `partially_fixed` for any overlapping open ledger findings.
+4. Return:
    - **Executive Diagnosis**: a blunt 2–3 sentence structural, code-health, and documentation-truth read.
    - **Dependency Map & Cycles** (inbound/outbound edges, hub components, unexpected layer-skips, cycles).
    - **Prior Findings Check** (for any overlapping open ledger items).
    - **Findings** (`P0` | `P1` | `P2` | `P3`, each assigned to **one primary category** from `ownership`, `modularity`, `correctness`, `duplication`, `simplicity`, `maintainability`, `documentation`, with `component`, `rule` citing any violated named rule from `applicable_rules` or `""`, `files`, `title`, `why`, `fix`, `behavior_risk`).
+   - **Dismissed Signals** (`signal_key`, `files`, `verdict: "benign"`, `note`) for every surfaced graph signal verified benign in code (persisted into `.clarity/graph.json` alongside findings via `clarity ledger add --json`).
    - **What Holds Cleanly**: 2–3 concrete boundaries, modules, or practices worth preserving.
    - **Constraint**: omit style nitpicks, formatting, or waived issues; do not invent findings when code is healthy; do not emit a pass/fail verdict (ratings are computed mechanically from findings).
 

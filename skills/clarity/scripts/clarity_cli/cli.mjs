@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "./analysis/checker.mjs";
 import { loadBoundaries } from "./core/config.mjs";
+import { annotateSignal } from "./core/graph_store.mjs";
 import { runDiscover } from "./analysis/discover.mjs";
 import { runDoctor } from "./analysis/doctor.mjs";
 import { collectGitDiff, gitChangedFiles } from "./analysis/files.mjs";
@@ -118,6 +119,8 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
     baseBranch: flags.base || null,
     includeGraph,
     includeNeighbors: Boolean(flags.neighbors),
+    saveGraph: Boolean(flags["save-graph"]),
+    includeAnnotated: Boolean(flags["include-annotated"]),
   });
   const ms = Date.now() - startedAt;
   process.stderr.write(
@@ -166,6 +169,19 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
       console.log(
         `Dead-code signals (informational): ${dc.unreferenced_files.length} unreferenced file(s), ` +
           `${dc.unused_exports.length} zero-caller export(s)`,
+      );
+    }
+    if (result.code_graph) {
+      const cg = result.code_graph;
+      const d = cg.leads.duplication;
+      const s = cg.leads.simplicity;
+      const m = cg.leads.modularity;
+      const annNote = cg.summary.annotated_benign > 0 ? ` (${cg.summary.annotated_benign} annotated benign hidden)` : "";
+      console.log(
+        `Code graph (v${cg.schema}): ${cg.summary.symbols} symbols, ${cg.summary.call_edges} call edges${annNote} | ` +
+          `duplication: ${d.similar_functions.length} similar-fn, ${d.redeclared_helpers.length} redecl-fn | ` +
+          `simplicity: ${s.single_caller_wrappers.length} single-wrapper, ${s.single_impl_traits.length} single-trait | ` +
+          `modularity: ${m.monolith_outliers.length} monolith`,
       );
     }
   }
@@ -271,8 +287,32 @@ function cmdLedger(argv) {
     if (!flags.json) throw new Error("ledger add requires --json <file|->");
     const rawText = flags.json === "-" ? fs.readFileSync(0, "utf8") : fs.readFileSync(flags.json, "utf8");
     const parsed = JSON.parse(rawText);
-    const items = Array.isArray(parsed) ? parsed : [parsed];
-    printJson(addFindings(cfg.repoRoot, items));
+    const items = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.findings)
+        ? parsed.findings
+        : [parsed];
+    const added = addFindings(cfg.repoRoot, items);
+    const dismissed = !Array.isArray(parsed) && Array.isArray(parsed?.dismissed_signals) ? parsed.dismissed_signals : [];
+    if (dismissed.length > 0) {
+      const annotated = [];
+      for (const d of dismissed) {
+        if (!d || typeof d !== "object") continue;
+        const key = d.signal_key || d.key;
+        if (!key) continue;
+        annotated.push(
+          annotateSignal(cfg, {
+            key,
+            files: Array.isArray(d.files) ? d.files : d.file ? [d.file] : [],
+            verdict: d.verdict || "benign",
+            note: d.note || d.reason || "",
+          }),
+        );
+      }
+      printJson({ findings: added, annotated_signals: annotated });
+      return 0;
+    }
+    printJson(added);
     return 0;
   }
 

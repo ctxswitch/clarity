@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { analyzeFile } from "../../skills/clarity/scripts/clarity_cli/analysis/analyzers.mjs";
 import { runCheck } from "../../skills/clarity/scripts/clarity_cli/analysis/checker.mjs";
 import { detectDocDrift } from "../../skills/clarity/scripts/clarity_cli/analysis/docs.mjs";
 import { findCycles } from "../../skills/clarity/scripts/clarity_cli/analysis/fragmentation.mjs";
 import { globMatch, loadBoundaries } from "../../skills/clarity/scripts/clarity_cli/core/config.mjs";
+import { annotateSignal, graphPath, loadGraph } from "../../skills/clarity/scripts/clarity_cli/core/graph_store.mjs";
+import { extractFileSymbols } from "../../skills/clarity/scripts/clarity_cli/analysis/symbols.mjs";
 import { runDiscover } from "../../skills/clarity/scripts/clarity_cli/analysis/discover.mjs";
 import { runDoctor } from "../../skills/clarity/scripts/clarity_cli/analysis/doctor.mjs";
 import {
@@ -1309,4 +1313,215 @@ test("dead_code_signals reports unreferenced files and zero-caller exports acros
     assert.equal(unusedNames.includes("rs/src/used_mod.rs:live_rust_fn"), false);
     assert.equal(unusedNames.includes("jvm/src/BillingService.java:unusedInvoiceFormat"), true);
   });
+});
+
+test("builds incremental .clarity/graph.json with structural clones, redeclared helpers, single-caller wrappers, single-impl traits, Rust lifetime lexer, and hash-pinned dismissed_signals", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const cliBin = path.resolve(__dirname, "../../skills/clarity/scripts/clarity");
+
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "svc-a", paths: ["rs/src/a/**"] },
+          { name: "svc-b", paths: ["rs/src/b/**"] },
+          { name: "web", paths: ["web/src/**"] },
+        ],
+      }),
+    );
+
+    // 1. Rust: lifetimes + byte-char literal b'"' + domain verbs (`parse`/`validate`) + single-impl trait + renamed structural clone
+    writeFile(
+      root,
+      "rs/src/a/auth.rs",
+      [
+        "pub trait TokenSigner {",
+        "  fn sign(&self, payload: &str) -> String;",
+        "}",
+        "pub struct HmacSigner;",
+        "impl TokenSigner for HmacSigner {",
+        "  fn sign(&self, payload: &str) -> String { payload.to_string() }",
+        "}",
+        "pub const QUOTE: u8 = b'\"';",
+        "pub fn parse<'a, 'b>(raw: &'a str, fallback: &'b str) -> &'a str {",
+        "  if raw.is_empty() { return fallback; }",
+        "  raw.trim()",
+        "}",
+        "pub fn validate_session_token(db: &str, token: &str) -> bool {",
+        "  let trimmed = parse(token, \"\");",
+        "  let record = load_token_row(db, trimmed);",
+        "  if record.is_expired() { return false; }",
+        "  if record.is_revoked() { return false; }",
+        "  record.has_scope(\"write\")",
+        "}",
+        "pub fn normalize_slug(raw: &str) -> String {",
+        "  raw.trim().to_lowercase().replace(' ', \"-\")",
+        "}",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "rs/src/b/gate.rs",
+      [
+        "pub fn verify_api_credential(pool: &str, secret: &str) -> bool {",
+        "  let trimmed = parse(secret, \"\");",
+        "  let record = load_token_row(pool, trimmed);",
+        "  if record.is_expired() { return false; }",
+        "  if record.is_revoked() { return false; }",
+        "  record.has_scope(\"admin\")",
+        "}",
+        "pub fn normalize_slug(raw: &str) -> String {",
+        "  raw.trim().to_lowercase().replace('_', \"-\")",
+        "}",
+        "pub fn unrelated_math(items: &[i32]) -> i32 {",
+        "  let mut total = 0;",
+        "  for n in items { if *n > 5 { total += *n * 3; } else { total += *n; } }",
+        "  total",
+        "}",
+      ].join("\n") + "\n",
+    );
+
+    // 2. TypeScript: single-caller forwarding wrapper + monolith outlier (> 300 LOC)
+    writeFile(
+      root,
+      "web/src/real.ts",
+      "export function computeInvoiceTotal(items: number[]) { return items.reduce((a, b) => a + b, 0); }\n",
+    );
+    writeFile(
+      root,
+      "web/src/wrap.ts",
+      [
+        'import { computeInvoiceTotal } from "./real";',
+        "export function forwardInvoiceTotal(items: number[]) {",
+        "  return computeInvoiceTotal(items);",
+        "}",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "web/src/page.ts",
+      [
+        'import { forwardInvoiceTotal } from "./wrap";',
+        "export function renderPage(items: number[]) {",
+        "  return forwardInvoiceTotal(items);",
+        "}",
+      ].join("\n") + "\n",
+    );
+    const bigLines = Array.from({ length: 320 }, (_, i) => `const v${i} = ${i};`).join("\n");
+    writeFile(root, "web/src/monolith.ts", `export function giant() {\n${bigLines}\nreturn v0;\n}\n`);
+
+    // Rust lifetime + b'"' symbol extraction preserves `parse` and call to `parse`
+    const authSyms = extractFileSymbols(root, "rs/src/a/auth.rs", "rust", { includeSketches: true });
+    assert.equal(authSyms.some((s) => s.name === "parse"), true);
+    const validateSym = authSyms.find((s) => s.name === "validate_session_token");
+    assert.equal(validateSym?.rawCalls.includes("parse"), true, "domain verb `parse` preserved in call graph");
+
+    // Persist incremental graph and inspect all lead families
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
+    assert.equal(fs.existsSync(graphPath(cfg)), true);
+    assert.equal(loadGraph(cfg)?.schema, 1);
+
+    const leads = res.code_graph.leads;
+    // 1. Renamed structural clone caught (`validate_session_token` vs `verify_api_credential`), unrelated_math excluded
+    const clone = leads.duplication.similar_functions.find(
+      (c) =>
+        c.members.some((m) => m.name === "validate_session_token") &&
+        c.members.some((m) => m.name === "verify_api_credential"),
+    );
+    assert.ok(clone);
+    assert.equal(clone.members.some((m) => m.name === "unrelated_math"), false);
+
+    // 2. Same-name helper redeclaration caught (`normalize_slug`)
+    assert.equal(
+      leads.duplication.redeclared_helpers.some((r) => r.symbol === "normalize_slug" && r.count === 2),
+      true,
+    );
+
+    // 3. Single-caller wrapper caught (`forwardInvoiceTotal`)
+    assert.equal(
+      leads.simplicity.single_caller_wrappers.some((w) => w.file === "web/src/wrap.ts" && w.name === "forwardInvoiceTotal"),
+      true,
+    );
+
+    // 4. Single-implementation trait caught (`TokenSigner`)
+    assert.equal(
+      leads.simplicity.single_impl_traits.some((t) => t.file === "rs/src/a/auth.rs" && t.name === "TokenSigner"),
+      true,
+    );
+
+    // 5. Monolith outlier caught (`web/src/monolith.ts`) and `file_metrics` always populated
+    assert.equal(
+      leads.modularity.monolith_outliers.some((m) => m.file === "web/src/monolith.ts"),
+      true,
+    );
+    assert.equal(res.file_metrics["web/src/monolith.ts"].non_test_loc > 300, true);
+
+    // 6. Hash-pinned dismissed_signals via CLI `ledger add` suppresses benign lead until file changes
+    const payloadPath = writeFile(
+      root,
+      ".clarity/tmp-audit.json",
+      JSON.stringify({
+        findings: [],
+        dismissed_signals: [
+          {
+            signal_key: "single_trait:rust:rs/src/a/auth.rs:TokenSigner",
+            files: ["rs/src/a/auth.rs"],
+            verdict: "benign",
+            note: "Intentional extension seam for HSM signer",
+          },
+        ],
+      }),
+    );
+    const ledgerOut = JSON.parse(
+      execFileSync(cliBin, ["ledger", "add", "--json", payloadPath], { cwd: root, encoding: "utf8" }),
+    );
+    assert.equal(ledgerOut.annotated_signals.length, 1);
+
+    const afterDismiss = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(
+      afterDismiss.code_graph.leads.simplicity.single_impl_traits.some((t) => t.name === "TokenSigner"),
+      false,
+    );
+    assert.equal(afterDismiss.code_graph.summary.annotated_benign, 1);
+
+    // Editing the pinned file invalidates its hash and re-surfaces the signal automatically
+    writeFile(
+      root,
+      "rs/src/a/auth.rs",
+      fs.readFileSync(path.join(root, "rs/src/a/auth.rs"), "utf8") + "\n// edited\n",
+    );
+    const afterEdit = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(
+      afterEdit.code_graph.leads.simplicity.single_impl_traits.some((t) => t.name === "TokenSigner"),
+      true,
+    );
+  });
+});
+
+test("enforces zero-sharding, zero-deferral, and zero-dotdir-temp-read invariants in clarity playbooks", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, "../..");
+  const skillMd = fs.readFileSync(path.join(repoRoot, "skills/clarity/SKILL.md"), "utf8");
+  const auditMd = fs.readFileSync(path.join(repoRoot, "skills/clarity/reference/audit.md"), "utf8");
+
+  const forbidden = [
+    /Large-Repo Hotspot & Sharding Rule/i,
+    /Shard cleanly by component/i,
+    /sharded read-only sub-agents/i,
+    /\.tmp-audit-diff\.patch/i,
+    /\/tmp\/clarity-/i,
+    /\bdeferred\s+(?:shards|components|suites)\b/i,
+  ];
+  for (const [name, doc] of [
+    ["SKILL.md", skillMd],
+    ["audit.md", auditMd],
+  ]) {
+    for (const re of forbidden) {
+      assert.doesNotMatch(doc, re, `${name} must not contain sharding/deferral/temp-file escape hatch matching ${re}`);
+    }
+  }
 });

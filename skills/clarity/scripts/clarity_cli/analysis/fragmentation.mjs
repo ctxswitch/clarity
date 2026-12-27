@@ -70,7 +70,7 @@ export function findCycles(adjacency, maxLength = 4) {
   return cycles;
 }
 
-export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
+export function detectFragmentation(cfg, analyses, { limit = Infinity } = {}) {
   const byDir = new Map();
   for (const a of analyses) {
     if (!a || a.isTestFile || a.language === "cargo") continue;
@@ -145,9 +145,11 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
     const weight = siblingCycles.length * 12 + splitWeight + (isDenseWeb ? 4 : 0);
 
     signals.push({
+      signal_key: `frag:${dir}`,
       dir,
       component: owner ? owner.name : "unowned",
       files: dirFiles.length,
+      file_paths: dirFiles.map((a) => a.relPath).sort(),
       non_barrel_files: nonBarrels.length,
       total_loc: totalLoc,
       median_loc: medianLoc,
@@ -161,5 +163,6 @@ export function detectFragmentation(cfg, analyses, { limit = 25 } = {}) {
   }
 
   signals.sort((a, b) => b._weight - a._weight || a.dir.localeCompare(b.dir));
-  return signals.slice(0, limit).map(({ _weight, ...rest }) => rest);
+  const sliced = Number.isFinite(limit) ? signals.slice(0, limit) : signals;
+  return sliced.map(({ _weight, ...rest }) => rest);
 }

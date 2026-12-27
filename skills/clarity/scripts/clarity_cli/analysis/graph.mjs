@@ -1,0 +1,458 @@
+/**
+ * Incremental SHA-256 Code Relationship Graph (.clarity/graph.json) & deterministic
+ * code-health lead projector across 13 languages.
+ *
+ * Unifies file/import analysis with symbol/call extraction and structural 4-shingle
+ * clone detection to surface cross-file duplication, single-caller abstractions,
+ * single-implementation traits/interfaces, and stratified monolith outliers.
+ */
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { GRAPH_SCHEMA, isAnnotationFresh, loadGraph, saveGraph } from "../core/graph_store.mjs";
+import { analyzeFile, loadProjectResolvers } from "./analyzers.mjs";
+import { relativeCandidates, walkRepoFiles } from "./files.mjs";
+import { stripCommentsPreserveLines } from "./lexer.mjs";
+import { clusterSimilarItems } from "./similarity.mjs";
+import { extractFileSymbols, resolveCallEdges } from "./symbols.mjs";
+
+const SKIP_REDECL_NAMES = new Set([
+  "main", "init", "default", "new", "from", "into", "clone", "drop", "fmt",
+  "constructor", "dispose", "close", "toString", "valueOf", "render", "handler",
+]);
+
+const BARREL_BASENAMES = new Set([
+  "mod.rs", "lib.rs", "index.ts", "index.tsx", "index.js", "index.jsx", "__init__.py",
+]);
+
+const STDLIB_SKIP_TRAITS = new Set([
+  "Default", "Debug", "Display", "Clone", "Copy", "Drop", "Send", "Sync", "Unpin",
+  "From", "Into", "TryFrom", "TryInto", "AsRef", "AsMut", "Deref", "DerefMut",
+  "PartialEq", "Eq", "PartialOrd", "Ord", "Hash", "Error", "Iterator", "IntoIterator",
+  "Future", "Stream", "Fn", "FnMut", "FnOnce", "Serialize", "Deserialize", "ToString",
+  "FromStr", "Object", "Exception", "Comparable", "Cloneable", "Serializable",
+  "IDisposable", "IEquatable", "Equatable", "Hashable", "Codable", "Sendable",
+]);
+
+function sha256(text) {
+  return crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+function percentile(sortedNums, p) {
+  if (sortedNums.length === 0) return 0;
+  return sortedNums[Math.min(sortedNums.length - 1, Math.floor((sortedNums.length - 1) * p))];
+}
+
+function distStats(values) {
+  if (values.length === 0) return { median: 0, p90: 0 };
+  const s = [...values].sort((a, b) => a - b);
+  return {
+    median: Number(percentile(s, 0.5).toFixed(2)),
+    p90: Number(percentile(s, 0.9).toFixed(2)),
+  };
+}
+
+function extractImplementedTraits(rawText, language) {
+  if (!rawText || !language) return [];
+  const code = stripCommentsPreserveLines(rawText, language, { blankStrings: true });
+  const traits = new Set();
+
+  const add = (raw) => {
+    const clean = String(raw || "")
+      .replace(/<[^>]*>/g, "")
+      .replace(/\([^)]*\)/g, "")
+      .split(/::|\\|\./)
+      .pop()
+      .trim();
+    if (clean && clean.length >= 2 && /^[A-Z]/.test(clean) && !STDLIB_SKIP_TRAITS.has(clean)) {
+      traits.add(clean);
+    }
+  };
+
+  if (language === "rust") {
+    for (const m of code.matchAll(/^\s*(?:unsafe\s+)?impl(?:<[^>]*>)?\s+([A-Za-z0-9_:]+(?:<[^>]*>)?)\s+for\s+[A-Z]/gm)) {
+      add(m[1]);
+    }
+  } else if (language === "typescript" || language === "javascript" || language === "java" || language === "php") {
+    for (const m of code.matchAll(/\bclass\s+[A-Z][A-Za-z0-9_$]*(?:<[^>]*>)?\s+(?:extends\s+[A-Za-z0-9_$.\\<>]+\s+)?implements\s+([A-Za-z0-9_$.\\,<>\s]+?)\s*\{/g)) {
+      for (const p of m[1].split(",")) add(p);
+    }
+  } else if (language === "go") {
+    for (const m of code.matchAll(/^\s*var\s+_\s+(?:[A-Za-z0-9_]+\.)?([A-Z][A-Za-z0-9_]*)\s*=/gm)) {
+      add(m[1]);
+    }
+  } else if (language === "kotlin" || language === "csharp" || language === "swift") {
+    for (const m of code.matchAll(/\b(?:class|struct|actor|object)\s+[A-Z][A-Za-z0-9_]*(?:<[^>]*>)?(?:\([^)]*\))?\s*:\s*([A-Za-z0-9_.,<>()\s]+?)\s*(?:\{|where\b|$)/gm)) {
+      for (const p of m[1].split(",")) add(p);
+    }
+  }
+  return [...traits].sort();
+}
+
+export function buildOrUpdateCodeGraph(cfg, { persist = false, precomputedAnalyses = null } = {}) {
+  const cached = loadGraph(cfg);
+  const cachedFiles = cached?.files || {};
+  const repoFiles = walkRepoFiles(cfg);
+  const tsAliases = loadProjectResolvers(cfg.repoRoot);
+  const analysisByPath = new Map();
+  if (Array.isArray(precomputedAnalyses)) {
+    for (const a of precomputedAnalyses) {
+      if (a?.relPath) analysisByPath.set(a.relPath, a);
+    }
+  }
+
+  const files = {};
+  let reparsed = 0;
+
+  for (const rel of repoFiles) {
+    const abs = path.join(cfg.repoRoot, rel);
+    let raw;
+    try {
+      raw = fs.readFileSync(abs, "utf8");
+    } catch {
+      continue;
+    }
+    const hash = sha256(raw);
+    const comp = cfg.ownerFor(rel);
+    const compName = comp ? comp.name : "unowned";
+
+    if (cachedFiles[rel] && cachedFiles[rel].hash === hash) {
+      files[rel] = { ...cachedFiles[rel], component: compName };
+      continue;
+    }
+
+    const analysis = analysisByPath.get(rel) || analyzeFile(cfg.repoRoot, rel, tsAliases);
+    if (!analysis || analysis.isTestFile || analysis.language === "cargo") continue;
+
+    const symbols = extractFileSymbols(cfg.repoRoot, rel, analysis.language, { includeSketches: true });
+    const traitImpls = extractImplementedTraits(raw, analysis.language);
+
+    files[rel] = {
+      hash,
+      language: analysis.language,
+      component: compName,
+      non_test_loc: analysis.nonTestLoc,
+      imports: (analysis.imports || []).map((im) => ({
+        specifier: im.specifier,
+        resolvedPath: im.resolvedPath || null,
+        line: im.line || 0,
+      })),
+      trait_impls: traitImpls,
+      symbols: symbols.map((s) => ({
+        name: s.name,
+        kind: s.kind,
+        parent: s.parent || "",
+        line: s.line,
+        endLine: s.endLine || s.line,
+        loc: s.loc || Math.max(1, (s.endLine || s.line) - s.line + 1),
+        vis: s.vis || "priv",
+        rawCalls: s.rawCalls || [],
+        ...(s.token_count ? { token_count: s.token_count, shingles: s.shingles || [] } : {}),
+      })),
+    };
+    reparsed += 1;
+  }
+
+  const graph = {
+    files,
+    annotations: cached?.annotations && typeof cached.annotations === "object" ? cached.annotations : {},
+    stats: {
+      files_indexed: Object.keys(files).length,
+      reparsed,
+    },
+  };
+
+  if (persist) saveGraph(cfg, graph);
+  return graph;
+}
+
+export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = false } = {}) {
+  const files = graph.files || {};
+  const annotations = graph.annotations || {};
+  const scopedSet = new Set(scopedFiles);
+  const annotatedBenign = [];
+
+  const filterAnnotated = (list) => {
+    if (includeAnnotated) return list;
+    const out = [];
+    for (const item of list) {
+      const ann = item.signal_key ? annotations[item.signal_key] : null;
+      if (ann && isAnnotationFresh(ann, files)) {
+        annotatedBenign.push({ key: item.signal_key, verdict: ann.verdict || "benign", note: ann.note || "" });
+        continue;
+      }
+      out.push(item);
+    }
+    return out;
+  };
+
+  // Build file index + symbol table for whole-repo call resolution
+  const filePaths = Object.keys(files).sort();
+  const fileIndexByPath = new Map();
+  const fileMetaList = [];
+  const fileOutboundMap = new Map();
+  const allSymbols = [];
+
+  const byLangLocs = new Map();
+  const byLangImports = new Map();
+  const fnPoolByLang = new Map();
+  const redeclByLangName = new Map();
+  const traitImplCount = new Map(); // `${lang}::${traitName}` -> count of files implementing it
+  const declaredTraits = [];
+
+  for (const rel of filePaths) {
+    const node = files[rel];
+    const fid = fileMetaList.length;
+    fileIndexByPath.set(rel, fid);
+    fileMetaList.push({
+      id: fid,
+      path: rel,
+      dir: path.posix.dirname(rel),
+      component: node.component || "unowned",
+      lang: node.language,
+      loc: node.non_test_loc || 0,
+    });
+
+    const locArr = byLangLocs.get(node.language) || [];
+    locArr.push(node.non_test_loc || 0);
+    byLangLocs.set(node.language, locArr);
+
+    for (const tr of node.trait_impls || []) {
+      const key = `${node.language}::${tr}`;
+      traitImplCount.set(key, (traitImplCount.get(key) || 0) + 1);
+    }
+
+    for (const sym of node.symbols || []) {
+      const symId = allSymbols.length;
+      const entry = {
+        id: symId,
+        fileId: fid,
+        file: rel,
+        language: node.language,
+        component: node.component || "unowned",
+        ...sym,
+      };
+      allSymbols.push(entry);
+
+      if (sym.kind === "trait") {
+        // Skip TS type aliases (`sig` starting with `export type` / `type`) — focus on interfaces/traits
+        const isTsTypeAlias = node.language === "typescript" && sym.endLine === sym.line;
+        if (!isTsTypeAlias && !STDLIB_SKIP_TRAITS.has(sym.name)) {
+          declaredTraits.push(entry);
+        }
+      } else if (sym.kind === "fn" || sym.kind === "method" || sym.kind === "component") {
+        if (sym.loc >= 6 && (sym.token_count || 0) >= 20 && Array.isArray(sym.shingles) && sym.shingles.length >= 4) {
+          const bucket = fnPoolByLang.get(node.language) || [];
+          bucket.push(entry);
+          fnPoolByLang.set(node.language, bucket);
+        }
+        if (sym.kind === "fn" && sym.name.length >= 5 && sym.loc >= 3 && !SKIP_REDECL_NAMES.has(sym.name)) {
+          const key = `${node.language}::${sym.name}`;
+          const list = redeclByLangName.get(key) || [];
+          list.push(entry);
+          redeclByLangName.set(key, list);
+        }
+      }
+    }
+  }
+
+  // Resolve file-to-file outbound edges & per-language import fan-out baselines
+  for (let fid = 0; fid < filePaths.length; fid += 1) {
+    const rel = filePaths[fid];
+    const node = files[rel];
+    const outbound = new Set();
+    for (const imp of node.imports || []) {
+      if (!imp.resolvedPath) continue;
+      for (const cand of relativeCandidates(imp.resolvedPath)) {
+        const targetFid = fileIndexByPath.get(cand);
+        if (targetFid !== undefined && targetFid !== fid) {
+          outbound.add(targetFid);
+          break;
+        }
+      }
+    }
+    const outArr = [...outbound];
+    fileOutboundMap.set(fid, outArr);
+    const impArr = byLangImports.get(node.language) || [];
+    impArr.push(outArr.length);
+    byLangImports.set(node.language, impArr);
+  }
+
+  // Resolve symbol-level CALLS edges across the whole repo
+  const callEdges = resolveCallEdges(allSymbols, fileMetaList, fileOutboundMap);
+  const callerCountBySym = new Map();
+  const callerFilesBySym = new Map();
+  for (const [fromId, toId] of callEdges) {
+    callerCountBySym.set(toId, (callerCountBySym.get(toId) || 0) + 1);
+    const set = callerFilesBySym.get(toId) || new Set();
+    set.add(allSymbols[fromId].file);
+    callerFilesBySym.set(toId, set);
+  }
+
+  // 1. Duplication: structurally similar functions/methods across files (catches renamed clones)
+  const similarFunctions = [];
+  for (const [lang, items] of fnPoolByLang.entries()) {
+    const clusters = clusterSimilarItems(items, {
+      minSimilarity: 0.58,
+      minTokens: 20,
+      maxLengthRatio: 2.4,
+      minSharedShingles: 4,
+      canPair: (a, b) => a.file !== b.file || (a.loc >= 12 && b.loc >= 12),
+    });
+    for (const cl of clusters) {
+      if (!cl.members.some((m) => scopedSet.has(m.file))) continue;
+      const members = [...cl.members].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+      const distinctFiles = [...new Set(members.map((m) => m.file))].sort();
+      similarFunctions.push({
+        signal_key: `similar_fn:${lang}:${members[0].file}:${members[0].name}`,
+        language: lang,
+        similarity: cl.similarity,
+        count: members.length,
+        files: distinctFiles,
+        members: members.map((m) => ({
+          file: m.file,
+          component: m.component,
+          name: m.parent ? `${m.parent}.${m.name}` : m.name,
+          kind: m.kind,
+          line: m.line,
+          loc: m.loc,
+        })),
+      });
+    }
+  }
+  similarFunctions.sort((a, b) => b.count - a.count || b.similarity - a.similarity || a.signal_key.localeCompare(b.signal_key));
+
+  // 2. Duplication: redeclared standalone helpers with identical names across >= 2 files
+  const redeclaredHelpers = [];
+  for (const [key, list] of redeclByLangName.entries()) {
+    const distinctFiles = [...new Set(list.map((x) => x.file))].sort();
+    if (distinctFiles.length < 2 || !distinctFiles.some((f) => scopedSet.has(f))) continue;
+    const [lang, name] = key.split("::");
+    redeclaredHelpers.push({
+      signal_key: `redecl_fn:${lang}:${name}`,
+      language: lang,
+      symbol: name,
+      count: distinctFiles.length,
+      files: distinctFiles,
+      locations: list
+        .map((x) => ({ file: x.file, component: x.component, line: x.line, loc: x.loc }))
+        .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
+    });
+  }
+  redeclaredHelpers.sort((a, b) => b.count - a.count || a.symbol.localeCompare(b.symbol));
+
+  // 3. Simplicity: small forwarding/single-caller wrapper functions
+  const singleCallerWrappers = [];
+  for (const sym of allSymbols) {
+    if (!scopedSet.has(sym.file)) continue;
+    if (sym.kind !== "fn" || sym.loc > 12) continue;
+    if (cfg.isEntrypoint(sym.file) || BARREL_BASENAMES.has(path.posix.basename(sym.file))) continue;
+    if (SKIP_REDECL_NAMES.has(sym.name)) continue;
+    const outCalls = (sym.rawCalls || []).length;
+    if (outCalls < 1 || outCalls > 2) continue;
+    const callers = callerCountBySym.get(sym.id) || 0;
+    if (callers !== 1) continue;
+    const callerFiles = [...(callerFilesBySym.get(sym.id) || [])].sort();
+    singleCallerWrappers.push({
+      signal_key: `single_wrapper:${sym.file}:${sym.name}`,
+      file: sym.file,
+      component: sym.component,
+      name: sym.name,
+      line: sym.line,
+      loc: sym.loc,
+      calls: sym.rawCalls,
+      caller_files: callerFiles,
+      files: [...new Set([sym.file, ...callerFiles])].sort(),
+    });
+  }
+  singleCallerWrappers.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+
+  // 4. Simplicity: single-implementation traits/interfaces (excluding Go structural interfaces unless explicitly asserted)
+  const singleImplTraits = [];
+  for (const tr of declaredTraits) {
+    if (!scopedSet.has(tr.file)) continue;
+    if (tr.language === "go") continue;
+    const impls = traitImplCount.get(`${tr.language}::${tr.name}`) || 0;
+    if (impls === 1) {
+      singleImplTraits.push({
+        signal_key: `single_trait:${tr.language}:${tr.file}:${tr.name}`,
+        language: tr.language,
+        file: tr.file,
+        component: tr.component,
+        name: tr.name,
+        line: tr.line,
+        impl_count: impls,
+        files: [tr.file],
+      });
+    }
+  }
+  singleImplTraits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+
+  // 5. Modularity: stratified per-language monolith & fan-out outliers
+  const baselines = {};
+  for (const [lang, locs] of byLangLocs.entries()) {
+    baselines[lang] = {
+      files: locs.length,
+      non_test_loc: distStats(locs),
+      outbound_imports: distStats(byLangImports.get(lang) || []),
+    };
+  }
+
+  const monolithOutliers = [];
+  for (let fid = 0; fid < filePaths.length; fid += 1) {
+    const rel = filePaths[fid];
+    if (!scopedSet.has(rel)) continue;
+    const node = files[rel];
+    const base = baselines[node.language];
+    if (!base) continue;
+    const loc = node.non_test_loc || 0;
+    const outImports = (fileOutboundMap.get(fid) || []).length;
+    const locThreshold = Math.max(Math.round(base.non_test_loc.p90 * 1.5), Math.round(base.non_test_loc.median * 3), 300);
+    const impThreshold = Math.max(Math.ceil(base.outbound_imports.p90 * 1.5), 12);
+    const reasons = [];
+    if (loc > locThreshold) reasons.push(`non_test_loc=${loc} > threshold ${locThreshold} (p90=${base.non_test_loc.p90})`);
+    if (outImports > impThreshold) reasons.push(`outbound_imports=${outImports} > threshold ${impThreshold} (p90=${base.outbound_imports.p90})`);
+    if (reasons.length === 0) continue;
+    monolithOutliers.push({
+      signal_key: `monolith:${rel}`,
+      file: rel,
+      language: node.language,
+      component: node.component || "unowned",
+      non_test_loc: loc,
+      outbound_imports: outImports,
+      symbol_count: (node.symbols || []).length,
+      reasons,
+      files: [rel],
+    });
+  }
+  monolithOutliers.sort((a, b) => b.non_test_loc - a.non_test_loc || b.outbound_imports - a.outbound_imports || a.file.localeCompare(b.file));
+
+  const leads = {
+    duplication: {
+      similar_functions: filterAnnotated(similarFunctions),
+      redeclared_helpers: filterAnnotated(redeclaredHelpers),
+    },
+    simplicity: {
+      single_caller_wrappers: filterAnnotated(singleCallerWrappers),
+      single_impl_traits: filterAnnotated(singleImplTraits),
+    },
+    modularity: {
+      monolith_outliers: filterAnnotated(monolithOutliers),
+    },
+  };
+
+  return {
+    schema: GRAPH_SCHEMA,
+    summary: {
+      files_indexed: graph.stats.files_indexed,
+      symbols: allSymbols.length,
+      call_edges: callEdges.length,
+      annotated_benign: annotatedBenign.length,
+    },
+    baselines,
+    leads,
+    annotated_benign: annotatedBenign,
+    _filterAnnotated: filterAnnotated,
+  };
+}

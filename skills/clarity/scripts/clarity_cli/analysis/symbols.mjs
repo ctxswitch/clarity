@@ -6,6 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { rustTestLineMask, splitLines, stripLeadingGenerics } from "./analyzers_rust.mjs";
+import { stripCommentsPreserveLines } from "./lexer.mjs";
+import { computeStructuralSketch } from "./similarity.mjs";
 import {
   COMMON_NAMES,
   extractCallsFromBody,
@@ -30,7 +32,7 @@ function extractRustSymbols(lines) {
   for (let i = 0; i < lines.length; i += 1) {
     if (mask[i]) continue;
     const raw = lines[i];
-    const cleaned = stripStringsAndCommentsC(raw);
+    const cleaned = stripStringsAndCommentsC(raw, "rust");
 
     while (implStack.length > 0 && braceDepth <= implStack[implStack.length - 1].depth) {
       implStack.pop();
@@ -53,7 +55,7 @@ function extractRustSymbols(lines) {
       /^\s*(pub(?:\([^)]*\))?\s+)?(?:default\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/,
     );
     if (fnMatch) {
-      const endIdx = findBraceEnd(lines, i, { skipParens: true });
+      const endIdx = findBraceEnd(lines, i, { skipParens: true, language: "rust" });
       const vis = fnMatch[1] ? fnMatch[1].trim() : "priv";
       const sig = raw.trim().replace(/\s*\{\s*$/, "").slice(0, 140);
       symbols.push({
@@ -69,7 +71,7 @@ function extractRustSymbols(lines) {
     } else if (braceDepth === 0) {
       const typeMatch = raw.match(/^\s*(pub(?:\([^)]*\))?\s+)?(struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]*)/);
       if (typeMatch) {
-        const endIdx = findBraceEnd(lines, i);
+        const endIdx = findBraceEnd(lines, i, { language: "rust" });
         symbols.push({
           name: typeMatch[3],
           kind: typeMatch[2] === "trait" ? "trait" : "type",
@@ -155,7 +157,7 @@ function extractGoSymbols(lines) {
     const raw = lines[i];
     const fnMatch = raw.match(/^\s*func\s+(?:\([^)]*\*?([A-Za-z_][A-Za-z0-9_]*)\)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
     if (fnMatch) {
-      const endIdx = findBraceEnd(lines, i, { skipParens: true });
+      const endIdx = findBraceEnd(lines, i, { skipParens: true, language: "rust" });
       const parent = fnMatch[1] || "";
       const name = fnMatch[2];
       symbols.push({
@@ -242,24 +244,40 @@ function extractPythonSymbols(lines) {
   return symbols;
 }
 
-export function extractFileSymbols(repoRoot, relPath, language) {
+export function extractFileSymbols(repoRoot, relPath, language, { includeSketches = false } = {}) {
   if (language === "cargo") return [];
   const absPath = path.join(repoRoot, relPath);
   if (!fs.existsSync(absPath)) return [];
-  const lines = splitLines(fs.readFileSync(absPath, "utf8"));
-  if (language === "rust") return extractRustSymbols(lines);
-  if (language === "typescript") return extractTsSymbols(lines);
-  if (language === "go") return extractGoSymbols(lines);
-  if (language === "python") return extractPythonSymbols(lines);
-  if (language === "java") return extractJavaSymbols(lines);
-  if (language === "kotlin") return extractKotlinSymbols(lines);
-  if (language === "csharp") return extractCSharpSymbols(lines);
-  if (language === "c" || language === "cpp") return extractCFamilySymbols(lines, language);
-  if (language === "ruby") return extractRubySymbols(lines);
-  if (language === "php") return extractPhpSymbols(lines);
-  if (language === "swift") return extractSwiftSymbols(lines);
-  if (language === "zig") return extractZigSymbols(lines);
-  return [];
+  const rawText = fs.readFileSync(absPath, "utf8");
+  const lines = splitLines(rawText);
+  let symbols = [];
+  if (language === "rust") symbols = extractRustSymbols(lines);
+  else if (language === "typescript") symbols = extractTsSymbols(lines);
+  else if (language === "go") symbols = extractGoSymbols(lines);
+  else if (language === "python") symbols = extractPythonSymbols(lines);
+  else if (language === "java") symbols = extractJavaSymbols(lines);
+  else if (language === "kotlin") symbols = extractKotlinSymbols(lines);
+  else if (language === "csharp") symbols = extractCSharpSymbols(lines);
+  else if (language === "c" || language === "cpp") symbols = extractCFamilySymbols(lines, language);
+  else if (language === "ruby") symbols = extractRubySymbols(lines);
+  else if (language === "php") symbols = extractPhpSymbols(lines);
+  else if (language === "swift") symbols = extractSwiftSymbols(lines);
+  else if (language === "zig") symbols = extractZigSymbols(lines);
+
+  if (!includeSketches || symbols.length === 0) return symbols;
+  const codeLines = splitLines(stripCommentsPreserveLines(rawText, language, { blankStrings: true }));
+  return symbols.map((sym) => {
+    const loc = Math.max(1, (sym.endLine || sym.line) - sym.line + 1);
+    if (sym.kind === "type" || sym.kind === "trait") return { ...sym, loc };
+    const bodyText = codeLines.slice(Math.max(0, sym.line - 1), Math.min(codeLines.length, sym.endLine || sym.line)).join("\n");
+    const sketch = computeStructuralSketch(bodyText, language);
+    return {
+      ...sym,
+      loc,
+      token_count: sketch.token_count,
+      shingles: sketch.shingles,
+    };
+  });
 }
 
 /**

@@ -17,7 +17,7 @@ Consolidate genuinely duplicated logic across 2+ callers into one clean, well-ow
 
 ## Step 2: Verify extraction is actually justified (5 Gates)
 
-Search the target area (and sibling modules) for all instances of the repeated logic. A candidate MUST pass **all five gates**:
+Search the target area (and sibling modules) for all instances of the repeated logic, starting with `code_graph.leads.duplication.{similar_functions, redeclared_helpers}` from `clarity check --graph --json` alongside direct code inspection. A candidate MUST pass **all five gates**:
 
 1. **Sufficient caller count:** At least **2 callers** when the duplicated logic is non-trivial and divergence causes bugs (e.g., 2+ files or 2 diverging parsing/validation/path-resolution paths); otherwise **3+ real callers today** (never extract for a hypothetical future caller).
 2. **Same domain intent:** The copies enforce the *same concept/invariant*, not unrelated flows that merely look syntactically similar right now. (Extracting coincidental similarity couples independent axes and creates flag-bloated helpers.)

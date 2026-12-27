@@ -8,6 +8,7 @@ import { detectDeadCode } from "./dead_code.mjs";
 import { detectDocDrift } from "./docs.mjs";
 import { collectTargetFiles, relativeCandidates, walkRepoFiles } from "./files.mjs";
 import { detectFragmentation, findCycles } from "./fragmentation.mjs";
+import { buildOrUpdateCodeGraph, projectCodeGraph } from "./graph.mjs";
 
 export function resolveImportTargetComponent(cfg, imp) {
   if (imp.resolvedPath) {
@@ -216,7 +217,7 @@ export function runCheck(cfg, opts = {}) {
     components_touched: componentsTouched,
     applicable_rules: cfg.applicableRules(componentsTouched),
     by_component: sortedByComponent,
-    file_metrics: Object.keys(fileMetrics).length <= 100 ? fileMetrics : undefined,
+    file_metrics: fileMetrics,
     fragmentation_signals: fragmentationSignals,
     unowned_files: unownedFiles.sort(),
     violations,
@@ -225,10 +226,26 @@ export function runCheck(cfg, opts = {}) {
 
   if (opts.includeGraph) {
     result.dependency_graph = { edges, cycles };
+    const graph = buildOrUpdateCodeGraph(cfg, {
+      persist: Boolean(opts.saveGraph),
+      precomputedAnalyses: analyses,
+    });
+    const projected = projectCodeGraph(graph, files, cfg, {
+      includeAnnotated: Boolean(opts.includeAnnotated),
+    });
+    const filterAnn = projected._filterAnnotated;
+    result.fragmentation_signals = filterAnn(result.fragmentation_signals);
     if (opts.scanAll) {
-      result.dead_code_signals = detectDeadCode(cfg, analyses);
+      const dead = detectDeadCode(cfg, analyses);
+      result.dead_code_signals = {
+        unreferenced_files: filterAnn(dead.unreferenced_files),
+        unused_exports: filterAnn(dead.unused_exports),
+      };
       result.doc_drift = detectDocDrift(cfg);
     }
+    const { _filterAnnotated, ...cleanGraph } = projected;
+    cleanGraph.summary.annotated_benign = cleanGraph.annotated_benign.length;
+    result.code_graph = cleanGraph;
   }
   if (opts.includeNeighbors) {
     result.neighbors = computeNeighbors(cfg, analyses, tsAliases);

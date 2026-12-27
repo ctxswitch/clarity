@@ -130,7 +130,7 @@ function collectHtmlScriptRefs(repoRoot) {
   return refs;
 }
 
-export function detectDeadCode(cfg, analyses, { maxUnusedExports = 50 } = {}) {
+export function detectDeadCode(cfg, analyses, { maxUnusedExports = Infinity } = {}) {
   const allFileSet = new Set(analyses.map((a) => a.relPath));
   const inboundCount = new Map();
   for (const a of analyses) inboundCount.set(a.relPath, 0);
@@ -160,6 +160,7 @@ export function detectDeadCode(cfg, analyses, { maxUnusedExports = 50 } = {}) {
     if ((inboundCount.get(a.relPath) || 0) === 0) {
       const comp = cfg.ownerFor(a.relPath);
       unreferencedFiles.push({
+        signal_key: `dead_file:${a.relPath}`,
         file: a.relPath,
         component: comp ? comp.name : "unowned",
         non_test_loc: a.nonTestLoc,
@@ -216,6 +217,7 @@ export function detectDeadCode(cfg, analyses, { maxUnusedExports = 50 } = {}) {
       if (!referencedElsewhere) {
         const comp = cfg.ownerFor(a.relPath);
         unusedExports.push({
+          signal_key: `dead_export:${a.relPath}:${sym.name}`,
           file: a.relPath,
           line: sym.line,
           name: sym.name,
