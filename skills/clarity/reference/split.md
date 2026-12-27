@@ -20,6 +20,10 @@ Split mixed-concern modules along clear responsibility boundaries, move misplace
 Read the target files and their real callers/callees. Apply the **Owner Test** and **Change-Impact Trace**:
 
 - **Cross-component leak, split writer, or cycle:** Identify the exact functions, types, or state writes living in the wrong component (follow who actually owns the state/invariant) and determine the single clean move or dependency inversion that restores one authoritative owner and breaks the cycle.
+- **No boundary laundering (anti-pass-through rule):** Never "fix" a `forbid_imports` violation (`A` forbids `C`) by adding pass-through re-exports (`pub use C::Type` / `export { Type } from "C"`) in a middle component `B` just to silence the static check. Inspect what `A` actually needs from `C`:
+  - **Shared pure data structs, DTOs, or filter enums trapped inside a storage/I/O component (`C`)** → move those pure types into the shared bottom types layer (e.g. `*-types` / `models`), leaving `C` to own *only* persistence/I/O mechanics.
+  - **Query / side-effect calls** → move behind a genuine domain operation in `B` (never a 1-line pass-through stub).
+  - **Intentional facade or pragmatic exception** → confirm with the user or waive explicitly rather than silently aliasing `C` through `B`.
 - **Mixed-concern monolith:** Partition the file into genuinely distinct responsibilities with minimal cross-talk (e.g., transport/router vs. daemon lifecycle; pure graph projection vs. DOM rendering; coordination vs. background worker).
 - **Flat-folder layer mismatch:** Group files belonging to distinct declared components into layer-aligned subdirectories so folder layout reflects the real architecture and replaces brittle per-file config globs.
 
@@ -56,5 +60,5 @@ Report concisely:
 
 **Avoid:**
 - Arbitrary line-count slicing that turns one clear file into 4 tangled helper files with mutual imports.
-- Swapping a boundary leak for a speculative trait/factory abstraction when moving the function to its true owner is simpler.
+- Swapping a boundary leak for a speculative trait/factory abstraction or pass-through re-export aliasing (`boundary_reexports`) when moving the shared data types or function to their true owner is simpler.
 - Leaving dead re-exports or unused imports in the original file.

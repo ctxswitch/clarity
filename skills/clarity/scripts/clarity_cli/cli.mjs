@@ -180,14 +180,16 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
     }
     if (result.code_graph) {
       const cg = result.code_graph;
+      const o = cg.leads.ownership || { boundary_reexports: [] };
       const d = cg.leads.duplication;
       const s = cg.leads.simplicity;
       const m = cg.leads.modularity;
       const annNote = cg.summary.annotated_benign > 0 ? ` (${cg.summary.annotated_benign} annotated benign hidden)` : "";
       console.log(
         `Code graph (v${cg.schema}): ${cg.summary.symbols} symbols, ${cg.summary.call_edges} call edges${annNote} | ` +
+          `ownership: ${o.boundary_reexports.length} boundary-reexport | ` +
           `duplication: ${d.similar_functions.length} similar-fn, ${d.redeclared_helpers.length} redecl-fn | ` +
-          `simplicity: ${s.single_caller_wrappers.length} single-wrapper, ${s.single_impl_traits.length} single-trait | ` +
+          `simplicity: ${s.single_caller_wrappers.length} single-wrapper, ${s.single_impl_traits.length} single-trait, ${s.reexport_stub_files.length} reexport-stub | ` +
           `modularity: ${m.monolith_outliers.length} monolith, ${m.deep_relative_imports.length} deep-rel`,
       );
     }

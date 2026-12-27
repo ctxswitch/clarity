@@ -1423,7 +1423,7 @@ test("builds incremental .clarity/graph.json with structural clones, redeclared 
     const cfg = loadBoundaries(root);
     const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
     assert.equal(fs.existsSync(graphPath(cfg)), true);
-    assert.equal(loadGraph(cfg)?.schema, 1);
+    assert.equal(loadGraph(cfg)?.schema, 2);
 
     const leads = res.code_graph.leads;
     // 1. Renamed structural clone caught (`validate_session_token` vs `verify_api_credential`), unrelated_math excluded
@@ -1803,5 +1803,79 @@ test("optional preferences.no_inline_tests flags inline Rust/Zig test blocks whi
       onRes.waived_violations.some((v) => v.rule === "no_inline_tests" && v.file === "rs/src/waived_inline.rs" && v.waived_by === "W1"),
       true,
     );
+  });
+});
+
+test("detects boundary-laundering cross-component re-exports across Rust and TypeScript while sparing benign shared-types re-exports", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "server-types", paths: ["rs/src/types/**"] },
+          { name: "server-db", paths: ["rs/src/db/**", "web/src/db/**"] },
+          { name: "server-core", paths: ["rs/src/core/**", "web/src/core/**"] },
+          { name: "server-rpc", paths: ["rs/src/rpc/**", "web/src/rpc/**"], forbid_imports: ["server-db"] },
+        ],
+      }),
+    );
+
+    // Rust: core re-exports db::run::Run (laundering forbidden server-db to server-rpc) AND benign server-types::FlowRef
+    writeFile(root, "rs/src/types/flow_ref.rs", "pub struct FlowRef;\n");
+    writeFile(root, "rs/src/db/run.rs", "pub struct Run { pub id: u32 }\n");
+    writeFile(
+      root,
+      "rs/src/core/run.rs",
+      [
+        "pub use crate::db::run::Run;",
+        "pub use crate::types::flow_ref::FlowRef;",
+        "pub fn load_run() -> Run { Run { id: 1 } }",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "rs/src/rpc/run.rs",
+      "use crate::core::run::{self, Run};\npub fn to_proto() -> u32 { let r: Run = run::load_run(); r.id }\n",
+    );
+
+    // TypeScript: core re-exports db/users.ts while rpc imports core and forbids server-db
+    writeFile(root, "web/src/db/users.ts", "export interface UserRow { id: string }\n");
+    writeFile(
+      root,
+      "web/src/core/users.ts",
+      'export { UserRow } from "../db/users";\nexport function getUser() { return { id: "1" }; }\n',
+    );
+    writeFile(
+      root,
+      "web/src/rpc/users.ts",
+      'import { getUser } from "../core/users";\nexport function handle() { return getUser(); }\n',
+    );
+
+    // Standalone 1-line non-barrel re-export stubs (same component) vs barrel index.ts
+    writeFile(root, "web/src/rpc/LegacyCreate.tsx", 'export { default } from "./users";\n');
+    writeFile(root, "web/src/rpc/index.ts", 'export { handle } from "./users";\n');
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    const reexports = res.code_graph.leads.ownership.boundary_reexports;
+    const stubs = res.code_graph.leads.simplicity.reexport_stub_files;
+
+    const rsHit = reexports.find((r) => r.file === "rs/src/core/run.rs" && r.reexports_from === "server-db");
+    assert.ok(rsHit);
+    assert.deepEqual(rsHit.bypassed_forbid_by, ["server-rpc"]);
+    assert.equal(rsHit.count, 1);
+
+    const tsHit = reexports.find((r) => r.file === "web/src/core/users.ts" && r.reexports_from === "server-db");
+    assert.ok(tsHit);
+    assert.deepEqual(tsHit.bypassed_forbid_by, ["server-rpc"]);
+
+    // Benign re-export of unforbidden `server-types` is NOT flagged
+    assert.equal(reexports.some((r) => r.reexports_from === "server-types"), false);
+
+    // Non-barrel 1-line re-export stub flagged; barrel index.ts spared
+    assert.equal(stubs.some((s) => s.file === "web/src/rpc/LegacyCreate.tsx"), true);
+    assert.equal(stubs.some((s) => s.file === "web/src/rpc/index.ts"), false);
   });
 });

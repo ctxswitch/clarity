@@ -162,6 +162,7 @@ export function buildOrUpdateCodeGraph(cfg, { persist = false, precomputedAnalys
         specifier: im.specifier,
         resolvedPath: im.resolvedPath || null,
         line: im.line || 0,
+        ...(im.isReexport ? { isReexport: true } : {}),
       })),
       trait_impls: traitImpls,
       symbols: symbols.map((s) => ({
@@ -282,19 +283,47 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     }
   }
 
-  // Resolve file-to-file outbound edges & per-language import fan-out baselines
+  // Resolve file-to-file outbound edges, component-level inbound consumers, & per-language import fan-out baselines
+  const compImporters = new Map(); // compName -> Set<consumerCompName>
+  const resolveImportTargetComp = (imp) => {
+    if (imp.resolvedPath) {
+      for (const cand of relativeCandidates(imp.resolvedPath)) {
+        const tfid = fileIndexByPath.get(cand);
+        if (tfid !== undefined) return files[filePaths[tfid]]?.component || null;
+        const owner = cfg.ownerFor(cand);
+        if (owner) return owner.name;
+      }
+    }
+    for (const c of cfg.components || []) {
+      for (const pref of c.module_prefixes || []) {
+        if (imp.specifier === pref || imp.specifier.startsWith(pref)) return c.name;
+      }
+    }
+    return null;
+  };
+
   for (let fid = 0; fid < filePaths.length; fid += 1) {
     const rel = filePaths[fid];
     const node = files[rel];
     const outbound = new Set();
     for (const imp of node.imports || []) {
-      if (!imp.resolvedPath) continue;
-      for (const cand of relativeCandidates(imp.resolvedPath)) {
-        const targetFid = fileIndexByPath.get(cand);
-        if (targetFid !== undefined && targetFid !== fid) {
-          outbound.add(targetFid);
-          break;
+      if (imp.resolvedPath) {
+        for (const cand of relativeCandidates(imp.resolvedPath)) {
+          const targetFid = fileIndexByPath.get(cand);
+          if (targetFid !== undefined && targetFid !== fid) {
+            outbound.add(targetFid);
+            break;
+          }
         }
+      }
+      const targetComp = resolveImportTargetComp(imp);
+      if (targetComp && node.component && node.component !== "unowned" && targetComp !== node.component) {
+        let consumers = compImporters.get(targetComp);
+        if (!consumers) {
+          consumers = new Set();
+          compImporters.set(targetComp, consumers);
+        }
+        consumers.add(node.component);
       }
     }
     const outArr = [...outbound];
@@ -414,6 +443,27 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
   }
   singleImplTraits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 
+  // 4b. Simplicity: standalone non-barrel pass-through re-export stub files (0 declared symbols, <= 15 LOC, >= 1 re-export)
+  const reexportStubFiles = [];
+  for (const rel of filePaths) {
+    if (!scopedSet.has(rel)) continue;
+    const node = files[rel];
+    if (cfg.isEntrypoint(rel) || BARREL_BASENAMES.has(path.posix.basename(rel))) continue;
+    if ((node.symbols || []).length > 0 || (node.non_test_loc || 0) > 15) continue;
+    const reexports = (node.imports || []).filter((im) => im.isReexport);
+    if (reexports.length === 0) continue;
+    reexportStubFiles.push({
+      signal_key: `reexport_stub:${rel}`,
+      file: rel,
+      language: node.language,
+      component: node.component || "unowned",
+      non_test_loc: node.non_test_loc || 0,
+      reexports: reexports.map((im) => ({ line: im.line || 0, specifier: im.specifier })),
+      files: [rel],
+    });
+  }
+  reexportStubFiles.sort((a, b) => a.file.localeCompare(b.file));
+
   // 5. Modularity: stratified per-language monolith & fan-out outliers
   const baselines = {};
   for (const [lang, locs] of byLangLocs.entries()) {
@@ -514,7 +564,61 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
       a.file.localeCompare(b.file),
   );
 
+  // 6. Ownership: cross-component boundary-laundering re-exports
+  // Flags when component B re-exports symbols from component C while an actual consumer A of B
+  // explicitly has `forbid_imports: [C]`.
+  const compForbidsTarget = (compName, targetComp) => {
+    const spec = cfg.componentByName(compName);
+    if (!spec || !Array.isArray(spec.forbid_imports)) return false;
+    return spec.forbid_imports.includes(targetComp);
+  };
+
+  const boundaryReexports = [];
+  for (const rel of filePaths) {
+    if (!scopedSet.has(rel)) continue;
+    const node = files[rel];
+    const compName = node.component || "unowned";
+    if (compName === "unowned") continue;
+    const byTarget = new Map();
+    for (const imp of node.imports || []) {
+      if (!imp.isReexport) continue;
+      const targetComp = resolveImportTargetComp(imp);
+      if (!targetComp || targetComp === "unowned" || targetComp === compName) continue;
+      const list = byTarget.get(targetComp) || [];
+      list.push({ line: imp.line || 0, specifier: imp.specifier });
+      byTarget.set(targetComp, list);
+    }
+    if (byTarget.size === 0) continue;
+
+    const consumersOfComp = compImporters.get(compName) || new Set();
+    for (const [targetComp, items] of byTarget.entries()) {
+      const bypassedForbidBy = [...consumersOfComp].filter((c) => compForbidsTarget(c, targetComp)).sort();
+      if (bypassedForbidBy.length === 0) continue;
+      items.sort((a, b) => a.line - b.line || a.specifier.localeCompare(b.specifier));
+      boundaryReexports.push({
+        signal_key: `boundary_reexport:${rel}:${targetComp}`,
+        file: rel,
+        language: node.language,
+        component: compName,
+        reexports_from: targetComp,
+        count: items.length,
+        bypassed_forbid_by: bypassedForbidBy,
+        reexports: items,
+        files: [rel],
+      });
+    }
+  }
+  boundaryReexports.sort(
+    (a, b) =>
+      b.bypassed_forbid_by.length - a.bypassed_forbid_by.length ||
+      b.count - a.count ||
+      a.file.localeCompare(b.file),
+  );
+
   const leads = {
+    ownership: {
+      boundary_reexports: filterAnnotated(boundaryReexports),
+    },
     duplication: {
       similar_functions: filterAnnotated(similarFunctions),
       redeclared_helpers: filterAnnotated(redeclaredHelpers),
@@ -522,6 +626,7 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     simplicity: {
       single_caller_wrappers: filterAnnotated(singleCallerWrappers),
       single_impl_traits: filterAnnotated(singleImplTraits),
+      reexport_stub_files: filterAnnotated(reexportStubFiles),
     },
     modularity: {
       monolith_outliers: filterAnnotated(monolithOutliers),

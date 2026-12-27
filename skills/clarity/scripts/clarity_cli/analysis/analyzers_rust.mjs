@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const RUST_USE_RE = /\b(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/g;
+const RUST_USE_RE = /\b(pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/g;
 const RUST_MOD_RE = /\b(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*([;{])/g;
 const RUST_EXTERN_RE = /\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const RUST_IMPL_RE = /^\s*(?:unsafe\s+)?impl\b([^{;]+)\{/gm;
@@ -365,7 +365,8 @@ export function analyzeRust(absPath, norm) {
   }
   for (const m of joined.matchAll(RUST_USE_RE)) {
     const line = lineNumberAt(joined, m.index);
-    const rawSpec = m[1].replace(/\s+/g, " ").trim();
+    const isReexport = Boolean(m[1]);
+    const rawSpec = m[2].replace(/\s+/g, " ").trim();
     for (const expanded of expandRustUse(rawSpec)) {
       const firstSeg = expanded.split("::")[0];
       const explicitLocal =
@@ -386,6 +387,7 @@ export function analyzeRust(absPath, norm) {
         line,
         resolvedPath,
         isLocal: local,
+        ...(isReexport ? { isReexport: true } : {}),
       });
     }
   }

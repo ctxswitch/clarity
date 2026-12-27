@@ -208,7 +208,7 @@ export const loadTsconfigAliases = loadProjectResolvers;
 // --- TypeScript / JavaScript ------------------------------------------------
 
 const TS_IMPORT_RE =
-  /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  /\b(import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|\b(?:require|import)\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 function isTsTestFile(norm) {
   const name = path.posix.basename(norm);
@@ -245,7 +245,8 @@ function analyzeTs(absPath, norm, tsAliases = []) {
   const cleaned = stripCCommentsPreserveLines(text, { blankTemplateStrings: true });
   const imports = [];
   for (const m of cleaned.matchAll(TS_IMPORT_RE)) {
-    const spec = m[1] || m[2];
+    const isReexport = m[1] === "export";
+    const spec = m[2] || m[3];
     if (!spec) continue;
     const resolvedPath =
       (spec.startsWith(".") ? resolveRelativePath(norm, spec) : null) ||
@@ -255,6 +256,7 @@ function analyzeTs(absPath, norm, tsAliases = []) {
       line: lineNumberAt(cleaned, m.index),
       resolvedPath,
       isLocal: false,
+      ...(isReexport ? { isReexport: true } : {}),
     });
   }
   return { relPath: norm, language: "typescript", isTestFile: false, totalLoc: lines.length, nonTestLoc: lines.length, imports };

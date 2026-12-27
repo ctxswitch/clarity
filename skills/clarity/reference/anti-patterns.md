@@ -40,6 +40,7 @@ Run these concrete tests on every non-trivial module, type, or function in scope
 - **Cross-domain leakage:** A core/pure domain module importing scheduling, transport, storage, UI, or peer-domain routing concepts listed in `must_not_know`.
 - **Dumping-ground modules:** `utils`, `helpers`, `common`, or `misc` absorbing domain-specific logic that belongs in one clear owner.
 - **Split writers:** Two unrelated modules mutating the same file, table, state machine, or invariant without going through a single authoritative owner.
+- **Boundary-laundering re-exports (`boundary_reexports`):** Adding pass-through `pub use` / `export { ... } from` aliases in a middle component `B` to re-export symbols from a forbidden component `C` to downstream consumer `A` (e.g., `core` re-exporting `db` row structs so `rpc` stops importing `db` without actually moving ownership). That satisfies the static import check while leaving `A` coupled to `C` and adding alias noise to `B`. Fix the real seam: extract shared pure data structs/filter enums out of the storage/I/O layer into a shared bottom types layer (leaving storage to own queries/I/O only), or move behavior behind a real domain operation.
 
 ### 2. Modularity & Coupling (`modularity` — Structure)
 - **Component dependency cycles:** Circular imports between declared components (`A -> B -> A`).
