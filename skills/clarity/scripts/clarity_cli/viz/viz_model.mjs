@@ -112,9 +112,11 @@ export function buildVisualizationModel(cfg, opts = {}) {
     }
   }
 
-  // File-to-file and component-to-component edges
+  // File-to-file and component-to-component edges (with exact [line, specifier] import details)
   const compEdgeCounts = new Map();
+  const compUnmatchedImports = new Map(); // compEdgeKey -> Map<`${fid}:${line}:${spec}`, [fid, line, spec]>
   const fileEdgeCounts = new Map();
+  const fileEdgeImports = new Map(); // fileEdgeKey -> Map<`${line}:${spec}`, [line, spec]>
   const fileOutboundMap = new Map();
   const realFileAdj = new Map();
 
@@ -141,6 +143,14 @@ export function buildVisualizationModel(cfg, opts = {}) {
         if (!imp.isModDecl) {
           const fKey = `${fid}=>${targetFid}`;
           fileEdgeCounts.set(fKey, (fileEdgeCounts.get(fKey) || 0) + 1);
+          let impMap = fileEdgeImports.get(fKey);
+          if (!impMap) {
+            impMap = new Map();
+            fileEdgeImports.set(fKey, impMap);
+          }
+          const lineNo = imp.line || 0;
+          const spec = String(imp.specifier || "");
+          impMap.set(`${lineNo}:${spec}`, [lineNo, spec]);
           if (isForbiddenLine) forbiddenFileEdges.add(fKey);
           if (!isParentBarrelReexport(analysis.relPath, fileMetaList[targetFid].path, imp)) {
             realOutSet.add(targetFid);
@@ -156,6 +166,16 @@ export function buildVisualizationModel(cfg, opts = {}) {
         if (targetComp && targetComp !== comp.name) {
           const cKey = `${comp.name}=>${targetComp}`;
           compEdgeCounts.set(cKey, (compEdgeCounts.get(cKey) || 0) + 1);
+          if (targetFid === null) {
+            let uMap = compUnmatchedImports.get(cKey);
+            if (!uMap) {
+              uMap = new Map();
+              compUnmatchedImports.set(cKey, uMap);
+            }
+            const lineNo = imp.line || 0;
+            const spec = String(imp.specifier || "");
+            uMap.set(`${fid}:${lineNo}:${spec}`, [fid, lineNo, spec]);
+          }
           if (isForbiddenLine) forbiddenCompEdges.add(cKey);
         }
       }
@@ -232,12 +252,17 @@ export function buildVisualizationModel(cfg, opts = {}) {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([key, count]) => {
       const [from, to] = key.split("=>");
+      const uMap = compUnmatchedImports.get(key);
+      const unmatched = uMap
+        ? [...uMap.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]))
+        : [];
       return {
         from,
         to,
         count,
         forbidden: forbiddenCompEdges.has(key),
         in_cycle: compCycleEdgeSet.has(key),
+        ...(unmatched.length > 0 ? { unmatched_imports: unmatched } : {}),
       };
     });
 
@@ -248,6 +273,10 @@ export function buildVisualizationModel(cfg, opts = {}) {
       const from = Number(fromStr);
       const to = Number(toStr);
       const pathKey = `${fileMetaList[from].path}=>${fileMetaList[to].path}`;
+      const impMap = fileEdgeImports.get(key);
+      const imports = impMap
+        ? [...impMap.values()].sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]))
+        : [];
       return {
         from,
         to,
@@ -255,6 +284,7 @@ export function buildVisualizationModel(cfg, opts = {}) {
         forbidden: forbiddenFileEdges.has(key),
         in_sibling_cycle: siblingCycleEdgeSet.has(pathKey),
         cross_component: fileMetaList[from].component !== fileMetaList[to].component,
+        imports,
       };
     });
 

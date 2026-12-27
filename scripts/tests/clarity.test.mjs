@@ -569,6 +569,13 @@ test("visualize builds component/file/symbol call-path model, lays out cyclic gr
     assert.equal(model.meta.files_count, 3);
     assert.equal(model.meta.symbols_count, 3);
     assert.equal(model.call_edges.length, 2);
+    const handlerToService = model.file_edges.find(
+      (e) =>
+        model.files[e.from].path === "crates/app/src/api/handler.rs" &&
+        model.files[e.to].path === "crates/app/src/core/service.rs",
+    );
+    assert.ok(handlerToService, "expected file edge handler.rs -> service.rs");
+    assert.deepEqual(handlerToService.imports, [[1, "crate::core::service::execute_flow"]]);
 
     const symByName = new Map(model.symbols.map((s) => [s[2], s[0]]));
     assert.deepEqual(

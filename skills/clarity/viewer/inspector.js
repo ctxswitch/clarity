@@ -101,7 +101,9 @@
     }
 
     container.querySelectorAll("[data-action]").forEach((el) => {
-      el.addEventListener("click", async () => {
+      el.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
         const act = el.getAttribute("data-action");
         const val = el.getAttribute("data-val");
         if (act === "open-component") actions.openComponent(val);
@@ -213,6 +215,168 @@
     `;
   }
 
+  function matchImportedSymbol(specifier, targetFileId, idx) {
+    if (!specifier || targetFileId === undefined || targetFileId === null) return null;
+    const syms = idx.symsByFile.get(targetFileId) || [];
+    if (syms.length === 0) return null;
+    const clean = String(specifier).trim().replace(/^cargo:/, "");
+    const parts = clean.split(/::|\.|\\|\//).filter(Boolean);
+    const tail = parts[parts.length - 1];
+    if (!tail || tail === "*" || tail === "self") return null;
+    return syms.find((s) => s.name === tail) || null;
+  }
+
+  function findFilePairCalls(fromFileId, toFileId, idx) {
+    const fromSyms = idx.symsByFile.get(fromFileId) || [];
+    const pairs = [];
+    const seen = new Set();
+    for (const s of fromSyms) {
+      for (const calleeId of idx.calleesBySym.get(s.id) || []) {
+        const callee = idx.symById.get(calleeId);
+        if (!callee || callee.fileId !== toFileId) continue;
+        const key = `${s.id}=>${callee.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pairs.push({ caller: s, callee });
+      }
+    }
+    return pairs;
+  }
+
+  function renderImportTuples(imports, targetFileId, idx) {
+    if (!Array.isArray(imports) || imports.length === 0) return "";
+    return imports
+      .map(([line, spec]) => {
+        const sym = matchImportedSymbol(spec, targetFileId, idx);
+        const linePrefix = line ? `L${line}` : "imp";
+        if (sym) {
+          return `<button class="dep-import-row" type="button" data-action="trace-symbol" data-val="${sym.id}" title="${esc(sym.sig || spec)}">
+            <span class="dep-line">${esc(linePrefix)}</span>
+            <span class="dep-spec">${esc(spec)}</span>
+            <span class="tag">${esc(sym.kind)}</span>
+          </button>`;
+        }
+        return `<div class="dep-import-row static" title="${esc(spec)}">
+          <span class="dep-line">${esc(linePrefix)}</span>
+          <span class="dep-spec">${esc(spec)}</span>
+        </div>`;
+      })
+      .join("");
+  }
+
+  function renderFilePairCallRows(fromFileId, toFileId, idx) {
+    const calls = findFilePairCalls(fromFileId, toFileId, idx);
+    if (calls.length === 0) return "";
+    return `<div class="dep-calls-head">Used symbols (${calls.length})</div>
+      ${calls
+        .map(({ caller, callee }) => {
+          const fromLbl = caller.parent ? `${caller.parent}::${caller.name}` : caller.name;
+          const toLbl = callee.parent ? `${callee.parent}::${callee.name}` : callee.name;
+          return `<button class="dep-import-row" type="button" data-action="trace-symbol" data-val="${callee.id}" title="${esc(callee.sig || toLbl)}">
+            <span class="dep-line">call</span>
+            <span class="dep-spec">${esc(fromLbl)} → ${esc(toLbl)}</span>
+            <span class="tag">${esc(callee.kind)} :${callee.line}</span>
+          </button>`;
+        })
+        .join("")}`;
+  }
+
+  function renderComponentEdgeGroup(edge, direction, model, idx) {
+    const isOut = direction === "out";
+    const peerName = isOut ? edge.to : edge.from;
+    const tagCls = edge.forbidden ? "danger" : edge.in_cycle ? "warn" : isOut ? "out" : "in";
+    const filePairs = model.file_edges.filter((fe) => {
+      const sf = model.files[fe.from];
+      const tf = model.files[fe.to];
+      return sf && tf && sf.component === edge.from && tf.component === edge.to;
+    });
+    const unmatched = Array.isArray(edge.unmatched_imports) ? edge.unmatched_imports : [];
+
+    const pairBlocks = filePairs
+      .map((fe) => {
+        const sf = model.files[fe.from];
+        const tf = model.files[fe.to];
+        const impHtml = renderImportTuples(fe.imports, tf.id, idx);
+        const callHtml = renderFilePairCallRows(sf.id, tf.id, idx);
+        return `<div class="dep-edge-block">
+          <div class="dep-edge-files">
+            <button class="dep-file-link" type="button" data-action="open-file" data-val="${sf.id}" title="${esc(sf.path)}">${esc(sf.path)}</button>
+            <span class="dep-arrow">→</span>
+            <button class="dep-file-link" type="button" data-action="open-file" data-val="${tf.id}" title="${esc(tf.path)}">${esc(tf.path)}</button>
+          </div>
+          ${impHtml || `<div class="dep-empty">(${fe.count} import${fe.count === 1 ? "" : "s"})</div>`}
+          ${callHtml}
+        </div>`;
+      })
+      .join("");
+
+    const unmatchedByFile = new Map();
+    for (const [fid, line, spec] of unmatched) {
+      const list = unmatchedByFile.get(fid) || [];
+      list.push([line, spec]);
+      unmatchedByFile.set(fid, list);
+    }
+    const unmatchedBlocks = [...unmatchedByFile.entries()]
+      .map(([fid, imps]) => {
+        const sf = model.files[fid];
+        if (!sf) return "";
+        return `<div class="dep-edge-block">
+          <div class="dep-edge-files">
+            <button class="dep-file-link" type="button" data-action="open-file" data-val="${sf.id}" title="${esc(sf.path)}">${esc(sf.path)}</button>
+            <span class="dep-arrow">→</span>
+            <span class="dep-file-static">${esc(edge.to)}</span>
+          </div>
+          ${renderImportTuples(imps, null, idx)}
+        </div>`;
+      })
+      .join("");
+
+    return `<details class="dep-group">
+      <summary class="dep-summary">
+        <span class="dep-summary-left">
+          <span class="dep-chevron" aria-hidden="true">▸</span>
+          <span class="mono">${isOut ? "→" : "←"} ${esc(peerName)}</span>
+        </span>
+        <span class="dep-summary-right">
+          <span class="tag ${tagCls}">${edge.count} import${edge.count === 1 ? "" : "s"}${edge.forbidden ? " · P0" : edge.in_cycle ? " · cycle" : ""}</span>
+          <button class="dep-open-btn" type="button" data-action="open-component" data-val="${esc(peerName)}" title="Open ${esc(peerName)}">Open</button>
+        </span>
+      </summary>
+      <div class="dep-body">
+        ${pairBlocks}${unmatchedBlocks || (!pairBlocks ? `<div class="dep-empty">No detailed imports recorded.</div>` : "")}
+      </div>
+    </details>`;
+  }
+
+  function renderFileEdgeGroup(edge, direction, model, idx) {
+    const isOut = direction === "out";
+    const peer = isOut ? model.files[edge.to] : model.files[edge.from];
+    if (!peer) return "";
+    const tagCls = edge.forbidden ? "danger" : edge.in_sibling_cycle ? "warn" : isOut ? "out" : "in";
+    const impHtml = renderImportTuples(edge.imports, edge.to, idx);
+    const callHtml = renderFilePairCallRows(edge.from, edge.to, idx);
+
+    return `<details class="dep-group">
+      <summary class="dep-summary">
+        <span class="dep-summary-left">
+          <span class="dep-chevron" aria-hidden="true">▸</span>
+          <span class="dep-title-stack">
+            <span class="mono">${isOut ? "→" : "←"} ${esc(peer.name)}</span>
+            <span class="link-sub" title="${esc(peer.path)}">${esc(peer.path)}</span>
+          </span>
+        </span>
+        <span class="dep-summary-right">
+          <span class="tag ${tagCls}">${edge.count} · ${esc(peer.component)}</span>
+          <button class="dep-open-btn" type="button" data-action="open-file" data-val="${peer.id}" title="Open ${esc(peer.path)}">Open</button>
+        </span>
+      </summary>
+      <div class="dep-body">
+        ${impHtml || `<div class="dep-empty">(${edge.count} import${edge.count === 1 ? "" : "s"})</div>`}
+        ${callHtml}
+      </div>
+    </details>`;
+  }
+
   function renderComponent(comp, model, idx, view) {
     if (!comp) return "";
     const incoming = model.component_edges.filter((e) => e.to === comp.name);
@@ -274,15 +438,9 @@
         </div>` : ""}
       <div class="insp-section">
         <h3>Dependencies (Out: ${outgoing.length} · In: ${incoming.length})</h3>
-        <div class="link-list">
-          ${outgoing.map((e) => `<button class="link-row" type="button" data-action="open-component" data-val="${esc(e.to)}">
-            <span class="mono">→ ${esc(e.to)}</span>
-            <span class="tag ${e.forbidden ? "danger" : e.in_cycle ? "warn" : "out"}">${e.count} imports${e.forbidden ? " · P0" : ""}</span>
-          </button>`).join("")}
-          ${incoming.map((e) => `<button class="link-row" type="button" data-action="open-component" data-val="${esc(e.from)}">
-            <span class="mono">← ${esc(e.from)}</span>
-            <span class="tag ${e.forbidden ? "danger" : e.in_cycle ? "warn" : "in"}">${e.count} imports</span>
-          </button>`).join("")}
+        <div class="link-list link-list-tall">
+          ${outgoing.map((e) => renderComponentEdgeGroup(e, "out", model, idx)).join("")}
+          ${incoming.map((e) => renderComponentEdgeGroup(e, "in", model, idx)).join("")}
           ${outgoing.length === 0 && incoming.length === 0 ? `<p class="insp-text">No inter-component imports in scope.</p>` : ""}
         </div>
       </div>
@@ -292,9 +450,12 @@
           ${compFiles.length > 14 ? `<button class="btn-link" type="button" data-action="toggle-all-files">${showAllCompFiles ? "Show top 14" : `Show all (+${hiddenCount} more)`}</button>` : ""}
         </div>
         <div class="link-list">
-          ${visibleFiles.map((f) => `<button class="link-row" type="button" data-action="open-file" data-val="${f.id}">
-            <span class="mono">${esc(f.name)}</span>
-            <span class="tag ${f.violations.length ? "danger" : ""}" title="${f.loc} non-test lines of code">${f.violations.length ? `${f.violations.length} P0 · ` : ""}${f.loc} LOC</span>
+          ${visibleFiles.map((f) => `<button class="link-row" type="button" data-action="open-file" data-val="${f.id}" title="${esc(f.path)}">
+            <span class="link-main">
+              <span class="mono">${esc(f.name)}</span>
+              <span class="link-sub">${esc(f.path)}</span>
+            </span>
+            <span class="tag ${f.violations.length ? "danger" : f.in_sibling_cycle ? "warn" : ""}" title="${f.loc} non-test lines of code">${f.violations.length ? `${f.violations.length} P0 · ` : f.in_sibling_cycle ? "cycle · " : ""}${f.loc} LOC</span>
           </button>`).join("")}
         </div>
       </div>
@@ -338,29 +499,25 @@
       <div class="insp-section">
         <h3>Functions &amp; Types (${syms.length})</h3>
         <div class="link-list">
-          ${syms.map((s) => `<button class="link-row" type="button" data-action="trace-symbol" data-val="${s.id}">
-            <span class="mono">${s.parent ? `${esc(s.parent)}::` : ""}${esc(s.name)}</span>
-            <span class="tag">${esc(s.kind)} :${s.line}</span>
-          </button>`).join("") || `<p class="insp-text">No top-level symbols extracted.</p>`}
+          ${syms.map((s) => {
+            const inCount = (idx.callersBySym.get(s.id) || []).length;
+            const outCount = (idx.calleesBySym.get(s.id) || []).length;
+            const usage = inCount || outCount ? `${inCount} in · ${outCount} out` : "";
+            return `<button class="link-row" type="button" data-action="trace-symbol" data-val="${s.id}" title="${esc(s.sig || s.name)}">
+              <span class="link-main">
+                <span class="mono">${s.parent ? `${esc(s.parent)}::` : ""}${esc(s.name)}</span>
+                ${usage ? `<span class="link-sub">${esc(usage)}</span>` : ""}
+              </span>
+              <span class="tag">${esc(s.kind)} :${s.line}</span>
+            </button>`;
+          }).join("") || `<p class="insp-text">No top-level symbols extracted.</p>`}
         </div>
       </div>
       <div class="insp-section">
         <h3>Imports (${outEdges.length}) · Imported By (${inEdges.length})</h3>
-        <div class="link-list">
-          ${outEdges.map((e) => {
-            const t = model.files[e.to];
-            return `<button class="link-row" type="button" data-action="open-file" data-val="${t.id}">
-              <span class="mono">→ ${esc(t.name)}</span>
-              <span class="tag ${e.forbidden ? "danger" : e.in_sibling_cycle ? "warn" : "out"}">${esc(t.component)}</span>
-            </button>`;
-          }).join("")}
-          ${inEdges.map((e) => {
-            const s = model.files[e.from];
-            return `<button class="link-row" type="button" data-action="open-file" data-val="${s.id}">
-              <span class="mono">← ${esc(s.name)}</span>
-              <span class="tag ${e.forbidden ? "danger" : e.in_sibling_cycle ? "warn" : "in"}">${esc(s.component)}</span>
-            </button>`;
-          }).join("")}
+        <div class="link-list link-list-tall">
+          ${outEdges.map((e) => renderFileEdgeGroup(e, "out", model, idx)).join("")}
+          ${inEdges.map((e) => renderFileEdgeGroup(e, "in", model, idx)).join("")}
           ${outEdges.length === 0 && inEdges.length === 0 ? `<p class="insp-text">No resolved file imports in scope.</p>` : ""}
         </div>
       </div>
@@ -406,9 +563,12 @@
         <div class="link-list">
           ${callers.map((c) => {
             const cf = model.files[c.fileId];
-            return `<button class="link-row" type="button" data-action="trace-symbol" data-val="${c.id}">
-              <span class="mono">← ${c.parent ? `${esc(c.parent)}::` : ""}${esc(c.name)}</span>
-              <span class="tag in">${esc(cf.name)}:${c.line}</span>
+            return `<button class="link-row" type="button" data-action="trace-symbol" data-val="${c.id}" title="${esc(cf.path)}:${c.line}">
+              <span class="link-main">
+                <span class="mono">← ${c.parent ? `${esc(c.parent)}::` : ""}${esc(c.name)}</span>
+                <span class="link-sub">${esc(cf.path)}:${c.line}</span>
+              </span>
+              <span class="tag in">${esc(c.kind)}</span>
             </button>`;
           }).join("") || `<p class="insp-text">No resolved callers in scope.</p>`}
         </div>
@@ -418,9 +578,12 @@
         <div class="link-list">
           ${callees.map((c) => {
             const cf = model.files[c.fileId];
-            return `<button class="link-row" type="button" data-action="trace-symbol" data-val="${c.id}">
-              <span class="mono">→ ${c.parent ? `${esc(c.parent)}::` : ""}${esc(c.name)}</span>
-              <span class="tag out">${esc(cf.name)}:${c.line}</span>
+            return `<button class="link-row" type="button" data-action="trace-symbol" data-val="${c.id}" title="${esc(cf.path)}:${c.line}">
+              <span class="link-main">
+                <span class="mono">→ ${c.parent ? `${esc(c.parent)}::` : ""}${esc(c.name)}</span>
+                <span class="link-sub">${esc(cf.path)}:${c.line}</span>
+              </span>
+              <span class="tag out">${esc(c.kind)}</span>
             </button>`;
           }).join("") || `<p class="insp-text">No resolved outgoing calls in scope.</p>`}
         </div>

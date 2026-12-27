@@ -648,7 +648,8 @@ input:focus-visible {
 .stat-val { font-family: var(--font-mono); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat-lbl { font-size: 12px; color: var(--text-faint); margin-top: 1px; }
 
-.link-list { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto; }
+.link-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.link-list.link-list-tall { max-height: 420px; }
 .link-row {
   display: flex;
   align-items: center;
@@ -665,6 +666,21 @@ input:focus-visible {
   width: 100%;
 }
 .link-row:hover { border-color: var(--accent); background: var(--surface-subtle); }
+.link-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.link-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .link-row .mono {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -672,6 +688,151 @@ input:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Expandable dependency/import accordions */
+.dep-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.dep-group[open] { border-color: var(--border); }
+.dep-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.dep-summary::-webkit-details-marker { display: none; }
+.dep-summary:hover { background: var(--surface-subtle); border-radius: 6px; }
+.dep-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.dep-summary-left .mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dep-title-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.dep-chevron {
+  font-size: 11px;
+  color: var(--text-faint);
+  transition: transform 120ms ease;
+  flex-shrink: 0;
+}
+.dep-group[open] > .dep-summary .dep-chevron { transform: rotate(90deg); }
+.dep-summary-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.dep-open-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.dep-open-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.dep-body {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 0 0 6px 6px;
+}
+.dep-edge-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+.dep-edge-block:last-child { padding-bottom: 0; border-bottom: 0; }
+.dep-edge-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.dep-file-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+  word-break: break-all;
+}
+.dep-file-link:hover { text-decoration: underline; }
+.dep-file-static { color: var(--text-muted); font-weight: 600; }
+.dep-arrow { color: var(--text-faint); }
+.dep-calls-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  margin-top: 3px;
+}
+.dep-import-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dep-import-row:hover { border-color: var(--accent); }
+.dep-import-row.static { cursor: default; }
+.dep-import-row.static:hover { border-color: transparent; }
+.dep-line {
+  color: var(--text-faint);
+  font-size: 10.5px;
+  flex-shrink: 0;
+  min-width: 28px;
+}
+.dep-spec {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.dep-empty { font-size: 11.5px; color: var(--text-faint); padding: 2px 4px; }
 .tag {
   font-family: var(--font-mono);
   font-size: 12px;

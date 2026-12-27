@@ -141,13 +141,24 @@
       });
     }
 
+    const remapUnmatched = (list) => {
+      if (!Array.isArray(list) || list.length === 0) return [];
+      const out = [];
+      for (const [oldFid, line, spec] of list) {
+        const nf = oldToNewFileId.get(oldFid);
+        if (nf !== undefined) out.push([nf, line, spec]);
+      }
+      return out;
+    };
+
     const prelimCompEdges = [];
     const keptCompEdgeKeys = new Set();
     for (const e of rawModel.component_edges || []) {
       if (!keptCompNames.has(e.from) || !keptCompNames.has(e.to)) continue;
       const key = `${e.from}=>${e.to}`;
+      const unmatched = remapUnmatched(e.unmatched_imports);
       if (origCrossCompPairs.has(key)) {
-        const cnt = filteredCrossCompCounts.get(key) || 0;
+        const cnt = (filteredCrossCompCounts.get(key) || 0) + unmatched.length;
         if (cnt === 0) continue;
         keptCompEdgeKeys.add(key);
         prelimCompEdges.push({
@@ -155,10 +166,16 @@
           count: cnt,
           forbidden: filteredForbiddenCompPairs.has(key),
           in_cycle: false,
+          ...(unmatched.length > 0 ? { unmatched_imports: unmatched } : { unmatched_imports: undefined }),
         });
       } else {
+        if (Array.isArray(e.unmatched_imports) && e.unmatched_imports.length > 0 && unmatched.length === 0) continue;
         keptCompEdgeKeys.add(key);
-        prelimCompEdges.push({ ...e, in_cycle: false });
+        prelimCompEdges.push({
+          ...e,
+          ...(unmatched.length > 0 ? { count: unmatched.length, unmatched_imports: unmatched } : {}),
+          in_cycle: false,
+        });
       }
     }
 
