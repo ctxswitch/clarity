@@ -302,6 +302,18 @@
       for (const cName of cyc) compsInCompCycle.add(cName);
     }
 
+    // Infer subsystem prefix groups when 2+ components share a leading delimiter-separated prefix
+    const prefixCounts = new Map();
+    const compPrefix = new Map();
+    for (const c of model.components) {
+      const parts = String(c.name || "").split(/[-/_:]+/).filter(Boolean);
+      if (parts.length >= 2) {
+        const prefix = parts[0];
+        compPrefix.set(c.name, prefix);
+        prefixCounts.set(prefix, (prefixCounts.get(prefix) || 0) + 1);
+      }
+    }
+
     const nodes = model.components.map((c) => {
       const badges = [];
       const fileCycleCount = compsWithFileCycles.get(c.name) || 0;
@@ -310,12 +322,15 @@
       if (fileCycleCount > 0) badges.push({ text: `${fileCycleCount} cycle`, cls: "warn" });
       if (c.fragmentation_dirs.length) badges.push({ text: `${c.fragmentation_dirs.length} frag`, cls: "warn" });
       if (c.open_findings.length) badges.push({ text: `${c.open_findings.length} open`, cls: "accent" });
+      const rawPrefix = compPrefix.get(c.name);
+      const group = rawPrefix && (prefixCounts.get(rawPrefix) || 0) >= 2 ? rawPrefix : "";
       return {
         id: c.name,
         nodeType: "component",
         targetId: c.name,
         label: c.name,
         sub: `${c.files} files · ${c.loc.toLocaleString()} LOC`,
+        group,
         badges,
         hasViolation: c.violations.length > 0,
         hasCycle: inCompCycle || fileCycleCount > 0,
@@ -327,10 +342,11 @@
       from: e.from,
       to: e.to,
       label: `${e.count}`,
+      weight: e.count || 1,
       forbidden: e.forbidden,
       cycle: e.in_cycle,
     }));
-    return { nodes, edges, nodeW: 224, nodeH: 60, truncation: null };
+    return { nodes, edges, nodeW: 246, nodeH: 64, truncation: null };
   }
 
   function buildComponentFilesGraph(model, idx, compName) {

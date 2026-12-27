@@ -18,9 +18,14 @@ export function loadGraph(cfg) {
   if (!fs.existsSync(gp) || !fs.statSync(gp).isFile()) return null;
   try {
     const raw = JSON.parse(fs.readFileSync(gp, "utf8"));
-    if (!raw || raw.schema !== GRAPH_SCHEMA || typeof raw.files !== "object") return null;
-    if (!raw.annotations || typeof raw.annotations !== "object") raw.annotations = {};
-    return raw;
+    if (!raw || typeof raw !== "object") return null;
+    const annotations = raw.annotations && typeof raw.annotations === "object" ? raw.annotations : {};
+    if (raw.schema !== GRAPH_SCHEMA || typeof raw.files !== "object") {
+      // Schema changed: invalidate cached parsed files so they rebuild cleanly,
+      // while preserving hash-pinned user annotations across upgrades.
+      return { schema: GRAPH_SCHEMA, files: {}, annotations, stale_schema: true };
+    }
+    return { ...raw, annotations };
   } catch {
     return null;
   }
@@ -50,7 +55,9 @@ export function isAnnotationFresh(annotation, graphFiles) {
 export function annotateSignal(cfg, { key, files = [], verdict = "benign", note = "" }) {
   if (!key || typeof key !== "string") throw new Error("Signal key is required");
   const graph = loadGraph(cfg);
-  if (!graph) throw new Error("No .clarity/graph.json found. Run `clarity check --all --graph --save-graph` first.");
+  if (!graph || graph.stale_schema) {
+    throw new Error("No current .clarity/graph.json found. Run `clarity check --all --graph --save-graph` first.");
+  }
   const normalizedFiles = [...new Set(files.map((f) => normalizeRelPath(f)).filter(Boolean))];
   if (normalizedFiles.length === 0) {
     const parts = key.split(":");

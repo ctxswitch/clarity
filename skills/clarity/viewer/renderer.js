@@ -28,7 +28,7 @@
     return "Ledger Findings";
   }
 
-  function applyHighlight(nodeEls, edgeEls, state, ui) {
+  function applyHighlight(nodeEls, edgeEls, state, ui, groupEls) {
     const activeOverlays = Object.entries(state.overlays).filter(([, on]) => on).map(([k]) => k);
 
     const selectedGids = new Set();
@@ -42,6 +42,9 @@
         selectedGids.add(state.selected.graphNodeId);
       }
     }
+
+    const focusedGroup = !state.selected && state.focusedGroup ? state.focusedGroup : null;
+    const focusedMemberIds = focusedGroup ? new Set(focusedGroup.memberIds || []) : null;
 
     const overlayMatchedNodes = new Set();
     const overlayMatchedEdges = new Set();
@@ -67,8 +70,9 @@
     }
 
     const hasSelection = selectedGids.size > 0;
+    const hasGroupFocus = Boolean(focusedMemberIds && focusedMemberIds.size > 0);
     const overlayHasMatches = overlayMatchedNodes.size > 0 || overlayMatchedEdges.size > 0;
-    const connected = new Set(selectedGids);
+    const connected = new Set(hasSelection ? selectedGids : hasGroupFocus ? focusedMemberIds : []);
 
     for (const item of edgeEls) {
       const { edge, el, pillEl } = item;
@@ -83,6 +87,24 @@
           el.setAttribute("marker-end", "url(#arrow-out)");
           connected.add(edge.to);
         } else if (isIn) {
+          el.classList.add("hl-in");
+          el.setAttribute("marker-end", "url(#arrow-in)");
+          connected.add(edge.from);
+        } else {
+          el.classList.add("dim");
+          el.setAttribute("marker-end", defaultMarkerForEdge(edge));
+          if (pillEl) pillEl.classList.add("dim");
+        }
+      } else if (hasGroupFocus) {
+        const fromIn = focusedMemberIds.has(edge.from);
+        const toIn = focusedMemberIds.has(edge.to);
+        if (fromIn && toIn) {
+          el.setAttribute("marker-end", defaultMarkerForEdge(edge));
+        } else if (fromIn && !toIn) {
+          el.classList.add("hl-out");
+          el.setAttribute("marker-end", "url(#arrow-out)");
+          connected.add(edge.to);
+        } else if (!fromIn && toIn) {
           el.classList.add("hl-in");
           el.setAttribute("marker-end", "url(#arrow-in)");
           connected.add(edge.from);
@@ -107,8 +129,24 @@
       if (hasSelection) {
         if (selectedGids.has(gid)) el.classList.add("selected");
         if (!connected.has(gid)) el.classList.add("dim");
+      } else if (hasGroupFocus) {
+        if (!connected.has(gid)) el.classList.add("dim");
       } else if (activeOverlays.length > 0 && overlayHasMatches) {
         if (!overlayMatchedNodes.has(gid)) el.classList.add("dim");
+      }
+    }
+
+    if (groupEls) {
+      for (const [key, { el, group }] of groupEls.entries()) {
+        el.classList.remove("selected", "dim");
+        if (hasGroupFocus) {
+          if (key === focusedGroup.key) {
+            el.classList.add("selected");
+          } else {
+            const overlapsFocused = (group.memberIds || []).some((id) => focusedMemberIds.has(id));
+            if (!overlapsFocused) el.classList.add("dim");
+          }
+        }
       }
     }
 
@@ -142,9 +180,76 @@
     edgeLabelsLayer.innerHTML = "";
     nodesLayer.innerHTML = "";
 
-    const { nodes, edges, positions, groups, rankBrackets, bounds } = state.graph;
+    const { nodes, edges, positions, groups, lanes, rankBrackets, edgeRoutes, bounds } = state.graph;
     const edgeEls = [];
     const nodeEls = new Map();
+    const groupEls = new Map();
+
+    // Compute per-node drag bounds from any owning swimlane / inner group container
+    const dragBoundsByNode = new Map();
+    function applyContainerConstraint(memberIds, minX, minY, maxX, maxY) {
+      for (const id of memberIds || []) {
+        const cur = dragBoundsByNode.get(id);
+        if (!cur) {
+          dragBoundsByNode.set(id, { minX, minY, maxX, maxY });
+        } else {
+          cur.minX = Math.max(cur.minX, minX);
+          cur.minY = Math.max(cur.minY, minY);
+          cur.maxX = Math.min(cur.maxX, maxX);
+          cur.maxY = Math.min(cur.maxY, maxY);
+        }
+      }
+    }
+    for (const lane of lanes || []) {
+      applyContainerConstraint(lane.memberIds, lane.x + 12, lane.y + 28, lane.x + lane.w - 12, lane.y + lane.h - 12);
+    }
+    for (const grp of groups || []) {
+      applyContainerConstraint(grp.memberIds, grp.x + 10, grp.y + 24, grp.x + grp.w - 10, grp.y + grp.h - 10);
+    }
+
+    function bindGroupFocus(el, groupObj) {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (callbacks.wasPanMoved && callbacks.wasPanMoved()) return;
+        if (callbacks.onFocusGroup) callbacks.onFocusGroup(groupObj);
+      });
+      el.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (callbacks.onFocusGroup) callbacks.onFocusGroup(groupObj);
+        }
+      });
+    }
+
+    for (const lane of lanes || []) {
+      const laneKey = lane.key || `lane:${lane.label}`;
+      const laneObj = { ...lane, key: laneKey, kind: "lane" };
+      const lWrap = svgEl("g", {
+        class: `lane-wrap${state.focusedGroup?.key === laneKey ? " selected" : ""}`,
+        tabindex: "0",
+        role: "button",
+        "aria-label": `Focus subsystem ${lane.label}`,
+      });
+      const tip = svgEl("title");
+      tip.textContent = `Click to focus ${lane.label}`;
+      lWrap.appendChild(tip);
+      lWrap.appendChild(
+        svgEl("rect", {
+          class: `lane-box${lane.standalone ? " standalone" : ""}`,
+          x: lane.x,
+          y: lane.y,
+          width: lane.w,
+          height: lane.h,
+        }),
+      );
+      const lTitle = svgEl("text", { class: "lane-label", x: lane.x + 14, y: lane.y + 20 });
+      lTitle.textContent = lane.label;
+      lWrap.appendChild(lTitle);
+      bindGroupFocus(lWrap, laneObj);
+      groupsLayer.appendChild(lWrap);
+      groupEls.set(laneKey, { el: lWrap, group: laneObj });
+    }
 
     for (const rb of rankBrackets || []) {
       groupsLayer.appendChild(svgEl("rect", { class: "rank-bracket", x: rb.x, y: rb.y, width: rb.w, height: rb.h }));
@@ -154,25 +259,38 @@
     }
 
     for (const grp of groups || []) {
-      const gWrap = svgEl("g", { class: "group-wrap" });
+      const grpObj = { ...grp, kind: "group" };
+      const gWrap = svgEl("g", {
+        class: `group-wrap${state.focusedGroup?.key === grp.key ? " selected" : ""}`,
+        tabindex: "0",
+        role: "button",
+        "aria-label": `Focus group ${grp.label} (${grp.count} items)`,
+      });
       gWrap.appendChild(svgEl("rect", { class: "group-box", x: grp.x, y: grp.y, width: grp.w, height: grp.h }));
       const shortLabel = grp.label.length > 26 ? `…${grp.label.slice(-25)}` : grp.label;
       const gTitle = svgEl("text", { class: "group-label", x: grp.x + 10, y: grp.y + 15 });
       gTitle.textContent = shortLabel;
       const tip = svgEl("title");
-      tip.textContent = `${grp.label} (${grp.count} items)`;
+      tip.textContent = `${grp.label} (${grp.count} items) · Click to focus`;
       gWrap.appendChild(tip);
       gWrap.appendChild(gTitle);
+      bindGroupFocus(gWrap, grpObj);
       groupsLayer.appendChild(gWrap);
+      groupEls.set(grp.key, { el: gWrap, group: grpObj });
     }
 
     let backEdgeIdx = 0;
-    for (const e of edges) {
+    edges.forEach((e, eIdx) => {
       const src = positions.get(e.from);
       const dst = positions.get(e.to);
-      if (!src || !dst) continue;
+      if (!src || !dst) return;
       const isBack = isBackEdge(src, dst, state.direction);
-      const routeOpts = { bounds, channelIndex: isBack ? backEdgeIdx++ : 0 };
+      const routeMeta = edgeRoutes?.[eIdx] || {};
+      const routeOpts = {
+        bounds,
+        laneBounds: routeMeta.laneBounds || bounds,
+        channelIndex: isBack ? backEdgeIdx++ : 0,
+      };
 
       const cls = ["edge-path"];
       if (e.forbidden) cls.push("forbidden");
@@ -201,7 +319,7 @@
       }
 
       edgeEls.push({ edge: e, el: pathEl, pillEl, routeOpts });
-    }
+    });
 
     for (const n of nodes) {
       const pos = positions.get(n.id);
@@ -253,27 +371,29 @@
         return { ...b, bw };
       });
 
-      const titleRightReserve = badgesW + drillW + 16;
+      const isCompCard = n.nodeType === "component" && !n.external;
+      const titleRightReserve = isCompCard ? drillW + 14 : badgesW + drillW + 16;
       const availTitlePx = Math.max(54, pos.w - 12 - titleRightReserve);
       const maxTitleChars = Math.max(7, Math.floor(availTitlePx / 7.5));
-      const titleY = n.nodeType === "component" ? 19 : 21;
-      const subY = n.nodeType === "component" ? 46 : 41;
+      const titleY = isCompCard ? 19 : 21;
+      const subY = isCompCard ? 49 : 41;
 
       const titleEl = svgEl("text", { class: "node-title", x: 11, y: titleY });
       titleEl.textContent = truncateStr(n.label, maxTitleChars);
       g.appendChild(titleEl);
 
-      const maxSubChars = Math.max(12, Math.floor((pos.w - 22 - drillW) / 6.3));
+      const subRightReserve = isCompCard ? badgesW + 14 : drillW + 14;
+      const maxSubChars = Math.max(10, Math.floor((pos.w - 11 - subRightReserve) / 6.3));
       const subEl = svgEl("text", { class: "node-sub", x: 11, y: subY });
       subEl.textContent = truncateStr(n.sub, maxSubChars);
       g.appendChild(subEl);
 
-      let bx = pos.w - drillW - 10;
+      let bx = isCompCard ? pos.w - 8 : pos.w - drillW - 10;
       for (const b of measuredBadges) {
         bx -= b.bw;
         const fill = b.cls === "danger" ? "var(--danger-soft)" : b.cls === "warn" ? "var(--warn-soft)" : "var(--accent-soft)";
         const col = b.cls === "danger" ? "var(--danger)" : b.cls === "warn" ? "var(--warn)" : "var(--accent)";
-        const by = n.nodeType === "component" ? 6.5 : 7;
+        const by = isCompCard ? 37.5 : 7;
         g.appendChild(svgEl("rect", { class: "node-badge-bg", x: bx, y: by, width: b.bw, height: 16, fill }));
         const bt = svgEl("text", { class: "node-badge-txt", x: bx + 5, y: by + 11.5, fill: col });
         bt.textContent = b.text;
@@ -283,7 +403,7 @@
 
       const drillG = svgEl("g", {
         class: "node-drill",
-        transform: `translate(${pos.w - 24}, ${Math.round((pos.h - 20) / 2)})`,
+        transform: `translate(${pos.w - 24}, ${isCompCard ? 5 : Math.round((pos.h - 20) / 2)})`,
       });
       const drillTip = svgEl("title");
       drillTip.textContent = n.nodeType === "symbol" ? "Trace call path" : `Drill into ${n.label}`;
@@ -297,6 +417,7 @@
       });
       g.appendChild(drillG);
 
+      const containerBounds = dragBoundsByNode.get(n.id) || null;
       let moved = false;
       g.addEventListener("mousedown", (ev) => {
         if (ev.button !== 0) return;
@@ -310,8 +431,16 @@
           const dx = (me.clientX - startX) / state.pan.k;
           const dy = (me.clientY - startY) / state.pan.k;
           if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-          pos.x = origX + dx;
-          pos.y = origY + dy;
+          let nextX = origX + dx;
+          let nextY = origY + dy;
+          if (containerBounds) {
+            const maxX = Math.max(containerBounds.minX, containerBounds.maxX - pos.w);
+            const maxY = Math.max(containerBounds.minY, containerBounds.maxY - pos.h);
+            nextX = Math.max(containerBounds.minX, Math.min(maxX, nextX));
+            nextY = Math.max(containerBounds.minY, Math.min(maxY, nextY));
+          }
+          pos.x = nextX;
+          pos.y = nextY;
           g.setAttribute("transform", `translate(${pos.x},${pos.y})`);
           for (const item of edgeEls) {
             if (item.edge.from === n.id || item.edge.to === n.id) {
@@ -364,7 +493,7 @@
       nodeEls.set(n.id, { node: n, el: g });
     }
 
-    return { nodeEls, edgeEls };
+    return { nodeEls, edgeEls, groupEls };
   }
 
   root.ClarityRenderer = { drawGraphSvg, applyHighlight, overlayLabel };

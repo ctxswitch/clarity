@@ -2274,6 +2274,25 @@ test("detects continuation splits, single-owner sibling shards, over-sharded sma
     assert.equal(resAfter.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
     const vizAfter = buildVisualizationModel(cfg, { scanAll: true });
     assert.equal(Boolean(vizAfter.fragmentation_dirs["crates/app/src/mock"]), false);
+
+    // Schema upgrade invalidates cached parsed `files` (triggering rebuild) while PRESERVING `annotations`!
+    const gp = graphPath(cfg);
+    const downgraded = JSON.parse(fs.readFileSync(gp, "utf8"));
+    downgraded.schema = 1;
+    fs.writeFileSync(gp, JSON.stringify(downgraded, null, 2));
+
+    const loaded = loadGraph(cfg);
+    assert.equal(loaded.stale_schema, true);
+    assert.deepEqual(loaded.files, {});
+    assert.ok(loaded.annotations["frag:crates/app/src/mock"]);
+
+    const vizAcrossUpgrade = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(Boolean(vizAcrossUpgrade.fragmentation_dirs["crates/app/src/mock"]), false);
+
+    const rebuilt = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
+    assert.equal(rebuilt.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
+    assert.equal(loadGraph(cfg).schema, 4);
+    assert.ok(loadGraph(cfg).annotations["frag:crates/app/src/mock"]);
   });
 });
 
@@ -2376,4 +2395,101 @@ test("extracts inline Rust qualified paths (<localMod>::, crate::, super::) to c
     assert.equal(edge.in_sibling_cycle, true);
     assert.deepEqual(edge.imports, [[2, "git_credentials::run"]]);
   });
+});
+
+test("visualizer layout separates disconnected swimlanes and groups subsystem prefixes without overlap", () => {
+  const mkComp = (name) => ({
+    name,
+    files: 4,
+    loc: 400,
+    violations: [],
+    fragmentation_dirs: [],
+    open_findings: [],
+  });
+  const model = {
+    components: [
+      mkComp("api-entry"),
+      mkComp("api-core"),
+      mkComp("api-db"),
+      mkComp("api-types"),
+      mkComp("ui-app"),
+      mkComp("ui-views"),
+      mkComp("ui-kit"),
+      mkComp("tools"),
+    ],
+    component_edges: [
+      { from: "api-entry", to: "api-core", count: 12, forbidden: false, in_cycle: false },
+      { from: "api-entry", to: "api-types", count: 8, forbidden: false, in_cycle: false },
+      { from: "api-core", to: "api-db", count: 15, forbidden: false, in_cycle: false },
+      { from: "api-core", to: "api-types", count: 20, forbidden: false, in_cycle: false },
+      { from: "api-db", to: "api-types", count: 10, forbidden: false, in_cycle: false },
+      { from: "ui-app", to: "ui-views", count: 9, forbidden: false, in_cycle: false },
+      { from: "ui-app", to: "ui-kit", count: 4, forbidden: false, in_cycle: false },
+      { from: "ui-views", to: "ui-kit", count: 14, forbidden: false, in_cycle: false },
+    ],
+    files: [],
+    file_cycles: [],
+    component_cycles: [],
+  };
+
+  const built = globalThis.ClarityGraphModel.buildComponentsGraph(model);
+  const byId = new Map(built.nodes.map((n) => [n.id, n]));
+  assert.equal(byId.get("api-entry").group, "api");
+  assert.equal(byId.get("ui-app").group, "ui");
+  assert.equal(byId.get("tools").group, "");
+
+  for (const direction of ["TB", "LR"]) {
+    const laid = globalThis.ClarityLayout.layoutLayeredGraph(built.nodes, built.edges, {
+      direction,
+      nodeW: built.nodeW,
+      nodeH: built.nodeH,
+    });
+
+    // 3 swimlane sections: api (4), ui (3), standalone (1), each carrying key & memberIds for focus
+    assert.equal(laid.lanes.length, 3);
+    assert.equal(laid.lanes.some((l) => l.standalone && l.label === "standalone · 1"), true);
+    for (const lane of laid.lanes) {
+      assert.ok(typeof lane.key === "string" && lane.key.length > 0);
+      assert.ok(Array.isArray(lane.memberIds) && lane.memberIds.length >= 1);
+    }
+    const apiLane = laid.lanes.find((l) => l.label.startsWith("api"));
+    assert.deepEqual([...apiLane.memberIds].sort(), ["api-core", "api-db", "api-entry", "api-types"]);
+    // Single-group lanes don't duplicate an inner group box for the same prefix
+    assert.equal(laid.groups.length, 0);
+
+    // Zero pairwise node overlaps
+    const rects = [...laid.positions.values()];
+    assert.equal(rects.length, built.nodes.length);
+    for (let i = 0; i < rects.length; i += 1) {
+      for (let j = i + 1; j < rects.length; j += 1) {
+        const a = rects[i];
+        const b = rects[j];
+        const overlaps = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        assert.equal(overlaps, false, `unexpected overlap in ${direction}`);
+      }
+    }
+
+    // Disconnected api and ui lanes do not interleave along their lane separation axis
+    const apiRects = ["api-entry", "api-core", "api-db", "api-types"].map((id) => laid.positions.get(id));
+    const uiRects = ["ui-app", "ui-views", "ui-kit"].map((id) => laid.positions.get(id));
+    if (direction === "TB") {
+      const apiMaxX = Math.max(...apiRects.map((r) => r.x + r.w));
+      const uiMinX = Math.min(...uiRects.map((r) => r.x));
+      assert.ok(uiMinX > apiMaxX, "TB lanes should separate horizontally");
+    } else {
+      const apiMaxY = Math.max(...apiRects.map((r) => r.y + r.h));
+      const uiMinY = Math.min(...uiRects.map((r) => r.y));
+      assert.ok(uiMinY > apiMaxY, "LR lanes should separate vertically");
+    }
+
+    // routeEdge and edgeMidpoint produce clean center-anchored single-Bezier paths
+    const skipIdx = built.edges.findIndex((e) => e.from === "api-entry" && e.to === "api-types");
+    const src = laid.positions.get("api-entry");
+    const dst = laid.positions.get("api-types");
+    const d = globalThis.ClarityLayout.routeEdge(src, dst, direction, laid.edgeRoutes[skipIdx]);
+    const mid = globalThis.ClarityLayout.edgeMidpoint(src, dst, direction, laid.edgeRoutes[skipIdx]);
+    assert.match(d, /^M /);
+    assert.equal((d.match(/ C /g) || []).length, 1);
+    assert.equal(Number.isFinite(mid.x) && Number.isFinite(mid.y), true);
+  }
 });

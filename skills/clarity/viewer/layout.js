@@ -4,6 +4,8 @@
  */
 
 (function initLayout(root) {
+  const ARROW_TIP_OFFSET = 10;
+
   function assignRanks(nodes, edges) {
     const idSet = new Set(nodes.map((n) => n.id));
     const fixed = new Map();
@@ -83,10 +85,85 @@
     return ranks;
   }
 
+  function partitionIntoLanes(nodes, edges) {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const adj = new Map(nodes.map((n) => [n.id, []]));
+    for (const e of edges) {
+      if (!byId.has(e.from) || !byId.has(e.to) || e.from === e.to) continue;
+      adj.get(e.from).push(e.to);
+      adj.get(e.to).push(e.from);
+    }
+
+    const visited = new Set();
+    const connected = [];
+    const isolated = [];
+    for (const n of nodes) {
+      if (visited.has(n.id)) continue;
+      const stack = [n.id];
+      visited.add(n.id);
+      const members = [];
+      while (stack.length > 0) {
+        const u = stack.pop();
+        members.push(byId.get(u));
+        for (const v of adj.get(u) || []) {
+          if (!visited.has(v)) {
+            visited.add(v);
+            stack.push(v);
+          }
+        }
+      }
+      if (members.length === 1) {
+        isolated.push(members[0]);
+      } else {
+        members.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+        connected.push(members);
+      }
+    }
+
+    if (connected.length === 0) {
+      return { connected: [isolated], isolated: [], allIsolated: true };
+    }
+
+    connected.sort(
+      (a, b) => b.length - a.length || String(a[0].id).localeCompare(String(b[0].id)),
+    );
+    isolated.sort(
+      (a, b) => (a.group || "").localeCompare(b.group || "") || String(a.label).localeCompare(String(b.label)),
+    );
+    return { connected, isolated, allIsolated: false };
+  }
+
+  function deriveLaneMeta(laneNodes, isStandalone) {
+    const realNodes = laneNodes.filter((n) => !n.external);
+    const count = realNodes.length || laneNodes.length;
+    if (isStandalone) {
+      return { label: `standalone · ${count}`, singleGroup: "" };
+    }
+    const groupCounts = new Map();
+    for (const n of realNodes) {
+      if (n.group && n.group !== "top-level") {
+        groupCounts.set(n.group, (groupCounts.get(n.group) || 0) + 1);
+      }
+    }
+    const sortedGroups = [...groupCounts.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
+    if (sortedGroups.length === 1 && sortedGroups[0][1] === realNodes.length) {
+      return { label: `${sortedGroups[0][0]} · ${count}`, singleGroup: sortedGroups[0][0] };
+    }
+    if (sortedGroups.length > 0) {
+      const top = sortedGroups.slice(0, 3).map(([g]) => g);
+      return { label: `${top.join(" · ")} (${count})`, singleGroup: "" };
+    }
+    return { label: `cluster · ${count}`, singleGroup: "" };
+  }
+
   function sortWithGroupLocality(list, scoreFn) {
-    const hasGroups = list.some((n) => n.group && !n.external);
+    const hasGroups = list.some((n) => !n.external && n.group);
     if (!hasGroups) {
-      list.sort((a, b) => scoreFn(a) - scoreFn(b) || String(a.label).localeCompare(String(b.label)));
+      list.sort(
+        (a, b) => scoreFn(a) - scoreFn(b) || String(a.label || a.id).localeCompare(String(b.label || b.id)),
+      );
       return list;
     }
 
@@ -100,7 +177,9 @@
 
     const clusterList = [...clusters.values()];
     for (const c of clusterList) {
-      c.items.sort((a, b) => scoreFn(a) - scoreFn(b) || String(a.label).localeCompare(String(b.label)));
+      c.items.sort(
+        (a, b) => scoreFn(a) - scoreFn(b) || String(a.label || a.id).localeCompare(String(b.label || b.id)),
+      );
       let sum = 0;
       for (const it of c.items) sum += scoreFn(it);
       c.score = sum / c.items.length;
@@ -114,82 +193,228 @@
     return flattened;
   }
 
-  function computeColumnLength(col, nodeSize, itemGap, groupExtraGap) {
-    if (col.length === 0) return 0;
-    let total = col.length * nodeSize + Math.max(0, col.length - 1) * itemGap;
-    for (let i = 1; i < col.length; i += 1) {
-      const prev = col[i - 1];
-      const curr = col[i];
-      if ((prev.group || "") !== (curr.group || "") && (prev.group || curr.group)) {
-        total += groupExtraGap;
-      }
+  function gapBetweenItems(prev, curr, itemGap, groupExtraGap) {
+    if ((prev.group || "") !== (curr.group || "") && (prev.group || curr.group)) {
+      return itemGap + groupExtraGap;
+    }
+    return itemGap;
+  }
+
+  function computeBandLength(items, nodeSize, itemGap, groupExtraGap) {
+    if (items.length === 0) return 0;
+    let total = items.length * nodeSize;
+    for (let i = 1; i < items.length; i += 1) {
+      total += gapBetweenItems(items[i - 1], items[i], itemGap, groupExtraGap);
     }
     return total;
   }
 
-  function layoutLayeredGraph(nodes, edges, opts = {}) {
-    const direction = opts.direction || "TB";
-    const nodeW = opts.nodeW || 204;
-    const nodeH = opts.nodeH || 58;
-    const rankGap = opts.rankGap || (direction === "LR" ? 104 : 76);
-    const itemGap = opts.itemGap || (direction === "LR" ? 20 : 26);
-    const groupExtraGap = 24;
-    const maxPerBand = opts.maxPerBand || 12;
+  // Weighted Pool Adjacent Violators (PAV) projection onto monotone non-overlapping centers
+  function projectBlockCenters(blocks) {
+    if (blocks.length === 0) return [];
+    const off = new Array(blocks.length).fill(0);
+    for (let i = 1; i < blocks.length; i += 1) {
+      off[i] = off[i - 1] + blocks[i - 1].size / 2 + blocks[i].gapBefore + blocks[i].size / 2;
+    }
+    const pool = [];
+    for (let i = 0; i < blocks.length; i += 1) {
+      const z = blocks[i].desired - off[i];
+      const w = blocks[i].weight;
+      pool.push({ start: i, end: i, wSum: w, wzSum: w * z });
+      while (pool.length >= 2) {
+        const b = pool[pool.length - 1];
+        const a = pool[pool.length - 2];
+        if (a.wzSum / a.wSum <= b.wzSum / b.wSum) break;
+        a.end = b.end;
+        a.wSum += b.wSum;
+        a.wzSum += b.wzSum;
+        pool.pop();
+      }
+    }
+    const out = new Array(blocks.length);
+    for (const seg of pool) {
+      const val = seg.wzSum / seg.wSum;
+      for (let i = seg.start; i <= seg.end; i += 1) {
+        out[i] = val + off[i];
+      }
+    }
+    return out;
+  }
 
-    if (nodes.length === 0) {
-      return {
-        positions: new Map(),
-        groups: [],
-        rankBrackets: [],
-        bounds: { minX: 0, minY: 0, maxX: 400, maxY: 300 },
-        width: 400,
-        height: 300,
-        nodeW,
-        nodeH,
-      };
+  function buildRelaxBlocks(items, centers, desiredFn, nodeSize, itemGap, groupExtraGap) {
+    const blocks = [];
+    let i = 0;
+    while (i < items.length) {
+      const first = items[i];
+      const gName = !first.external && first.group && first.group !== "top-level" ? first.group : "";
+      let j = i + 1;
+      if (gName) {
+        while (j < items.length && !items[j].external && items[j].group === gName) {
+          j += 1;
+        }
+      }
+      const slice = items.slice(i, j);
+      const size = computeBandLength(slice, nodeSize, itemGap, 0);
+      const gapBefore = i === 0 ? 0 : gapBetweenItems(items[i - 1], first, itemGap, groupExtraGap);
+      let curSum = 0;
+      let desSum = 0;
+      let hasDes = 0;
+      for (const it of slice) {
+        const cur = centers.get(it.id) || 0;
+        curSum += cur;
+        const d = desiredFn(it);
+        if (Number.isFinite(d)) {
+          desSum += d;
+          hasDes += 1;
+        }
+      }
+      const curCenter = curSum / slice.length;
+      const target = hasDes > 0 ? desSum / hasDes : curCenter;
+      blocks.push({
+        items: slice,
+        size,
+        gapBefore,
+        desired: curCenter + (target - curCenter) * 0.62,
+        weight: slice.length,
+      });
+      i = j;
+    }
+    return blocks;
+  }
+
+  function layoutSingleLane(laneNodes, indexedEdges, opts) {
+    const { direction, nodeW, nodeH, rankGap, itemGap, groupExtraGap, maxPerBand, singleGroup } = opts;
+    const nodeCross = direction === "LR" ? nodeH : nodeW;
+    const nodeFlow = direction === "LR" ? nodeW : nodeH;
+
+    const rawEdges = indexedEdges.map((item) => item.edge);
+    const ranks = assignRanks(laneNodes, rawEdges);
+
+    const adjPreds = new Map();
+    const adjSuccs = new Map();
+    for (const n of laneNodes) {
+      adjPreds.set(n.id, []);
+      adjSuccs.set(n.id, []);
+    }
+    for (const { edge } of indexedEdges) {
+      const r0 = ranks.get(edge.from);
+      const r1 = ranks.get(edge.to);
+      if (r0 === undefined || r1 === undefined || edge.from === edge.to) continue;
+      const w = Math.log2(Math.max(1, Number(edge.weight || edge.label || 1)) + 1);
+      if (r1 > r0) {
+        // Weight shorter edges slightly higher so immediate neighbors align closely
+        const spanWeight = w / Math.sqrt(r1 - r0);
+        adjSuccs.get(edge.from).push({ id: edge.to, w: spanWeight });
+        adjPreds.get(edge.to).push({ id: edge.from, w: spanWeight });
+      } else {
+        adjSuccs.get(edge.to).push({ id: edge.from, w: w * 0.35 });
+        adjPreds.get(edge.from).push({ id: edge.to, w: w * 0.35 });
+      }
     }
 
-    const ranks = assignRanks(nodes, edges);
     const byRank = new Map();
-    for (const n of nodes) {
+    for (const n of laneNodes) {
       const r = ranks.get(n.id) || 0;
       const arr = byRank.get(r) || [];
       arr.push(n);
       byRank.set(r, arr);
     }
-
     const rankKeys = [...byRank.keys()].sort((a, b) => a - b);
     for (const r of rankKeys) {
-      byRank.get(r).sort((a, b) => (a.group || "").localeCompare(b.group || "") || String(a.label).localeCompare(String(b.label)));
+      byRank.get(r).sort(
+        (a, b) => (a.group || "").localeCompare(b.group || "") || String(a.label || a.id).localeCompare(String(b.label || b.id)),
+      );
     }
 
-    // Build neighbor lookup for 3 sweeps of barycenter crossing reduction (preserving group locality)
-    const neighbors = new Map();
-    for (const n of nodes) neighbors.set(n.id, []);
-    for (const e of edges) {
-      if (neighbors.has(e.from) && neighbors.has(e.to)) {
-        neighbors.get(e.from).push(e.to);
-        neighbors.get(e.to).push(e.from);
+    // Directional weighted normalized Sugiyama barycenter sweeps + combined settling passes,
+    // retaining the lowest-crossing ordering seen across passes.
+    const normPos = new Map();
+    function updateNormPosForRank(r) {
+      const list = byRank.get(r);
+      if (list.length === 0) return;
+      if (list.length === 1) {
+        normPos.set(list[0].id, 0.5);
+        return;
       }
+      const denom = list.length - 1;
+      list.forEach((n, idx) => normPos.set(n.id, idx / denom));
     }
 
-    for (let pass = 0; pass < 3; pass += 1) {
-      const orderPos = new Map();
+    function countCrossings() {
+      const idxMap = new Map();
       for (const r of rankKeys) {
-        byRank.get(r).forEach((n, idx) => orderPos.set(n.id, idx));
+        byRank.get(r).forEach((n, i) => idxMap.set(n.id, i));
       }
-      const sweep = pass % 2 === 0 ? rankKeys : [...rankKeys].reverse();
+      let total = 0;
+      for (let ri = 0; ri < rankKeys.length - 1; ri += 1) {
+        const r = rankKeys[ri];
+        const nextR = rankKeys[ri + 1];
+        const pairs = [];
+        for (const n of byRank.get(r)) {
+          const uPos = idxMap.get(n.id);
+          for (const nb of adjSuccs.get(n.id) || []) {
+            if (ranks.get(nb.id) === nextR) {
+              pairs.push([uPos, idxMap.get(nb.id)]);
+            }
+          }
+        }
+        for (let i = 0; i < pairs.length; i += 1) {
+          const [u1, v1] = pairs[i];
+          for (let j = i + 1; j < pairs.length; j += 1) {
+            const [u2, v2] = pairs[j];
+            if ((u1 < u2 && v1 > v2) || (u1 > u2 && v1 < v2)) total += 1;
+          }
+        }
+      }
+      return total;
+    }
+
+    for (const r of rankKeys) updateNormPosForRank(r);
+    let bestCrossings = countCrossings();
+    let bestByRank = new Map(rankKeys.map((r) => [r, [...byRank.get(r)]]));
+
+    for (let pass = 0; pass < 12; pass += 1) {
+      const forward = pass % 2 === 0;
+      const settling = pass >= 6;
+      const sweep = settling
+        ? (forward ? rankKeys : [...rankKeys].reverse())
+        : (forward ? rankKeys.slice(1) : [...rankKeys].reverse().slice(1));
       for (const r of sweep) {
+        const list = byRank.get(r);
         const scoreFn = (node) => {
-          const nbrs = neighbors.get(node.id) || [];
-          if (nbrs.length === 0) return orderPos.get(node.id) || 0;
+          const primary = forward ? adjPreds.get(node.id) || [] : adjSuccs.get(node.id) || [];
+          const secondary = forward ? adjSuccs.get(node.id) || [] : adjPreds.get(node.id) || [];
           let sum = 0;
-          for (const nid of nbrs) sum += orderPos.get(nid) || 0;
-          return sum / nbrs.length;
+          let wSum = 0;
+          for (const nb of primary) {
+            const p = normPos.get(nb.id);
+            if (p !== undefined) {
+              sum += p * nb.w;
+              wSum += nb.w;
+            }
+          }
+          if (settling || wSum === 0) {
+            const secMul = settling ? 0.65 : 1.0;
+            for (const nb of secondary) {
+              const p = normPos.get(nb.id);
+              if (p !== undefined) {
+                sum += p * nb.w * secMul;
+                wSum += nb.w * secMul;
+              }
+            }
+          }
+          return wSum > 0 ? sum / wSum : (normPos.get(node.id) ?? 0.5);
         };
-        byRank.set(r, sortWithGroupLocality(byRank.get(r), scoreFn));
+        byRank.set(r, sortWithGroupLocality(list, scoreFn));
+        updateNormPosForRank(r);
+      }
+      const crossings = countCrossings();
+      if (crossings < bestCrossings) {
+        bestCrossings = crossings;
+        bestByRank = new Map(rankKeys.map((r) => [r, [...byRank.get(r)]]));
       }
     }
+    for (const r of rankKeys) byRank.set(r, bestByRank.get(r));
 
     // Wrap overcrowded ranks into sub-columns while tracking rank provenance for brackets
     const columns = [];
@@ -206,76 +431,110 @@
       }
     }
 
-    const pad = 56;
+    // Initial centered placement per column along cross axis
+    const colLengths = columns.map((c) => computeBandLength(c.items, nodeCross, itemGap, groupExtraGap));
+    const maxLen = Math.max(...colLengths, nodeCross);
+    const centers = new Map();
+    columns.forEach((col, cIdx) => {
+      let cur = (maxLen - colLengths[cIdx]) / 2;
+      col.items.forEach((it, idx) => {
+        if (idx > 0) cur += gapBetweenItems(col.items[idx - 1], it, itemGap, groupExtraGap);
+        centers.set(it.id, cur + nodeCross / 2);
+        cur += nodeCross;
+      });
+    });
+
+    // Light coordinate relaxation via rigid-group weighted PAV sweeps
+    for (let iter = 0; iter < 6; iter += 1) {
+      const forward = iter % 2 === 0;
+      const colOrder = forward ? columns : [...columns].reverse();
+      for (const col of colOrder) {
+        const desiredFn = (it) => {
+          const preds = adjPreds.get(it.id) || [];
+          const succs = adjSuccs.get(it.id) || [];
+          const pMul = forward ? 2.0 : 1.0;
+          const sMul = forward ? 1.0 : 2.0;
+          let sum = 0;
+          let wSum = 0;
+          for (const nb of preds) {
+            const c = centers.get(nb.id);
+            if (c !== undefined) {
+              sum += c * nb.w * pMul;
+              wSum += nb.w * pMul;
+            }
+          }
+          for (const nb of succs) {
+            const c = centers.get(nb.id);
+            if (c !== undefined) {
+              sum += c * nb.w * sMul;
+              wSum += nb.w * sMul;
+            }
+          }
+          return wSum > 0 ? sum / wSum : NaN;
+        };
+        const blocks = buildRelaxBlocks(col.items, centers, desiredFn, nodeCross, itemGap, groupExtraGap);
+        const projected = projectBlockCenters(blocks);
+        for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
+          const blk = blocks[bIdx];
+          let cur = projected[bIdx] - blk.size / 2;
+          blk.items.forEach((it, idx) => {
+            if (idx > 0) cur += itemGap;
+            centers.set(it.id, cur + nodeCross / 2);
+            cur += nodeCross;
+          });
+        }
+      }
+    }
+
+    const colFlowPos = [];
+    let flowCursor = 0;
+    columns.forEach((col, cIdx) => {
+      if (cIdx > 0) {
+        const prev = columns[cIdx - 1];
+        const gap = prev.rank === col.rank ? Math.round(rankGap * 0.56) : rankGap;
+        flowCursor += nodeFlow + gap;
+      }
+      colFlowPos.push(flowCursor);
+    });
+
+    let minCross = Infinity;
+    for (const col of columns) {
+      for (const it of col.items) {
+        minCross = Math.min(minCross, (centers.get(it.id) || 0) - nodeCross / 2);
+      }
+    }
+    if (!Number.isFinite(minCross)) minCross = 0;
+
     const positions = new Map();
     let minX = Infinity;
     let minY = Infinity;
-    let maxX = 0;
-    let maxY = 0;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
 
-    if (direction === "LR") {
-      const colHeights = columns.map((c) => computeColumnLength(c.items, nodeH, itemGap, groupExtraGap));
-      const totalH = Math.max(...colHeights, nodeH);
-      let cursorX = pad;
-      columns.forEach((col, cIdx) => {
-        if (cIdx > 0) {
-          const prev = columns[cIdx - 1];
-          const gap = prev.rank === col.rank ? Math.round(rankGap * 0.56) : rankGap;
-          cursorX += nodeW + gap;
-        }
-        const colH = colHeights[cIdx];
-        let cursorY = pad + (totalH - colH) / 2;
-        col.items.forEach((n, idx) => {
-          if (idx > 0) {
-            const prev = col.items[idx - 1];
-            cursorY += nodeH + itemGap;
-            if ((prev.group || "") !== (n.group || "") && (prev.group || n.group)) {
-              cursorY += groupExtraGap;
-            }
-          }
-          positions.set(n.id, { x: cursorX, y: cursorY, w: nodeW, h: nodeH, rank: col.rank });
-          minX = Math.min(minX, cursorX);
-          minY = Math.min(minY, cursorY);
-          maxX = Math.max(maxX, cursorX + nodeW);
-          maxY = Math.max(maxY, cursorY + nodeH);
-        });
-      });
-    } else {
-      const rowWidths = columns.map((c) => computeColumnLength(c.items, nodeW, itemGap, groupExtraGap));
-      const totalW = Math.max(...rowWidths, nodeW);
-      let cursorY = pad;
-      columns.forEach((row, rIdx) => {
-        if (rIdx > 0) {
-          const prev = columns[rIdx - 1];
-          const gap = prev.rank === row.rank ? Math.round(rankGap * 0.56) : rankGap;
-          cursorY += nodeH + gap;
-        }
-        const rowW = rowWidths[rIdx];
-        let cursorX = pad + (totalW - rowW) / 2;
-        row.items.forEach((n, idx) => {
-          if (idx > 0) {
-            const prev = row.items[idx - 1];
-            cursorX += nodeW + itemGap;
-            if ((prev.group || "") !== (n.group || "") && (prev.group || n.group)) {
-              cursorX += groupExtraGap;
-            }
-          }
-          positions.set(n.id, { x: cursorX, y: cursorY, w: nodeW, h: nodeH, rank: row.rank });
-          minX = Math.min(minX, cursorX);
-          minY = Math.min(minY, cursorY);
-          maxX = Math.max(maxX, cursorX + nodeW);
-          maxY = Math.max(maxY, cursorY + nodeH);
-        });
-      });
-    }
+    columns.forEach((col, cIdx) => {
+      const fPos = colFlowPos[cIdx];
+      for (const it of col.items) {
+        const crossCenter = (centers.get(it.id) || 0) - minCross;
+        const x = direction === "LR" ? fPos : crossCenter - nodeW / 2;
+        const y = direction === "LR" ? crossCenter - nodeH / 2 : fPos;
+        positions.set(it.id, { x, y, w: nodeW, h: nodeH, rank: col.rank });
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x + nodeW);
+        maxY = Math.max(maxY, y + nodeH);
+      }
+    });
 
-    // Build contiguous group bounding boxes for multi-node directory/class clusters
+    // Build contiguous inner group bounding boxes (skip if redundant with single-group lane header)
     const groups = [];
     for (const col of columns) {
       let runStart = 0;
       while (runStart < col.items.length) {
         const first = col.items[runStart];
-        const gName = !first.external && first.group && first.group !== "top-level" ? first.group : "";
+        const gName =
+          !first.external && first.group && first.group !== "top-level" && first.group !== singleGroup
+            ? first.group
+            : "";
         let runEnd = runStart + 1;
         if (gName) {
           while (
@@ -364,17 +623,258 @@
       }
     }
 
-    const bounds = {
-      minX: Number.isFinite(minX) ? minX : pad,
-      minY: Number.isFinite(minY) ? minY : pad,
-      maxX: Math.max(maxX, pad + nodeW),
-      maxY: Math.max(maxY, pad + nodeH),
-    };
+    // Normalize lane local origin to (0, 0)
+    const shiftX = Number.isFinite(minX) ? -minX : 0;
+    const shiftY = Number.isFinite(minY) ? -minY : 0;
+    for (const p of positions.values()) {
+      p.x += shiftX;
+      p.y += shiftY;
+    }
+    for (const g of groups) {
+      g.x += shiftX;
+      g.y += shiftY;
+    }
+    for (const rb of rankBrackets) {
+      rb.x += shiftX;
+      rb.y += shiftY;
+    }
 
     return {
       positions,
       groups,
       rankBrackets,
+      width: Math.max(nodeW, Number.isFinite(maxX) ? maxX + shiftX : nodeW),
+      height: Math.max(nodeH, Number.isFinite(maxY) ? maxY + shiftY : nodeH),
+    };
+  }
+
+  function layoutIsolatedStrip(isolatedNodes, opts) {
+    const { nodeW, nodeH, itemGap } = opts;
+    const maxCols = Math.max(2, Math.min(6, Math.ceil(Math.sqrt(isolatedNodes.length * 2))));
+    const positions = new Map();
+    const hGap = Math.max(24, itemGap);
+    const vGap = 20;
+    let maxX = 0;
+    let maxY = 0;
+    isolatedNodes.forEach((n, idx) => {
+      const col = idx % maxCols;
+      const row = Math.floor(idx / maxCols);
+      const x = col * (nodeW + hGap);
+      const y = row * (nodeH + vGap);
+      positions.set(n.id, { x, y, w: nodeW, h: nodeH, rank: 0 });
+      maxX = Math.max(maxX, x + nodeW);
+      maxY = Math.max(maxY, y + nodeH);
+    });
+    return {
+      positions,
+      groups: [],
+      rankBrackets: [],
+      width: Math.max(nodeW, maxX),
+      height: Math.max(nodeH, maxY),
+    };
+  }
+
+  function computeEdgeRoutes(edges, edgeLaneBounds) {
+    return edges.map((_e, idx) => ({
+      laneBounds: edgeLaneBounds.get(idx) || null,
+    }));
+  }
+
+  function layoutLayeredGraph(nodes, edges, opts = {}) {
+    const direction = opts.direction || "TB";
+    const nodeW = opts.nodeW || 204;
+    const nodeH = opts.nodeH || 58;
+    const rankGap = opts.rankGap || (direction === "LR" ? 114 : 88);
+    const itemGap = opts.itemGap || (direction === "LR" ? 22 : 28);
+    const groupExtraGap = 24;
+    const maxPerBand = opts.maxPerBand || 12;
+
+    if (nodes.length === 0) {
+      return {
+        positions: new Map(),
+        groups: [],
+        lanes: [],
+        rankBrackets: [],
+        edgeRoutes: [],
+        bounds: { minX: 0, minY: 0, maxX: 400, maxY: 300 },
+        width: 400,
+        height: 300,
+        nodeW,
+        nodeH,
+      };
+    }
+
+    const { connected, isolated, allIsolated } = partitionIntoLanes(nodes, edges);
+    const showLaneFrames = !allIsolated && (connected.length > 1 || isolated.length > 0);
+    const lanePadX = showLaneFrames ? 20 : 0;
+    const lanePadTop = showLaneFrames ? 34 : 0;
+    const lanePadBottom = showLaneFrames ? 18 : 0;
+    const laneGap = 44;
+
+    const nodeToLane = new Map();
+    connected.forEach((members, lIdx) => {
+      for (const n of members) nodeToLane.set(n.id, lIdx);
+    });
+    const edgesByLane = connected.map(() => []);
+    edges.forEach((edge, idx) => {
+      const lIdx = nodeToLane.get(edge.from);
+      if (lIdx !== undefined && nodeToLane.get(edge.to) === lIdx) {
+        edgesByLane[lIdx].push({ idx, edge });
+      }
+    });
+
+    const laneResults = connected.map((members, lIdx) => {
+      const meta = deriveLaneMeta(members, false);
+      const res = layoutSingleLane(members, edgesByLane[lIdx], {
+        direction,
+        nodeW,
+        nodeH,
+        rankGap,
+        itemGap,
+        groupExtraGap,
+        maxPerBand,
+        singleGroup: showLaneFrames ? meta.singleGroup : "",
+      });
+      return {
+        meta,
+        standalone: false,
+        res,
+        edgeIndices: edgesByLane[lIdx].map((x) => x.idx),
+      };
+    });
+
+    let standaloneResult = null;
+    if (isolated.length > 0) {
+      standaloneResult = {
+        meta: deriveLaneMeta(isolated, true),
+        standalone: true,
+        res: layoutIsolatedStrip(isolated, { nodeW, nodeH, itemGap }),
+        edgeIndices: [],
+      };
+    }
+
+    const pad = 56;
+    const positions = new Map();
+    const edgeLaneBounds = new Map();
+    const groups = [];
+    const rankBrackets = [];
+    const lanes = [];
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    function placeSection(section, originX, originY) {
+      const { res, meta, standalone, edgeIndices } = section;
+      const innerX = originX + lanePadX;
+      const innerY = originY + lanePadTop;
+
+      for (const [id, p] of res.positions.entries()) {
+        positions.set(id, { ...p, x: p.x + innerX, y: p.y + innerY });
+      }
+      for (const g of res.groups) {
+        groups.push({ ...g, x: g.x + innerX, y: g.y + innerY });
+      }
+      for (const rb of res.rankBrackets) {
+        rankBrackets.push({ ...rb, x: rb.x + innerX, y: rb.y + innerY });
+      }
+
+      const outerW = res.width + lanePadX * 2;
+      const outerH = res.height + lanePadTop + lanePadBottom;
+      const secBounds = {
+        minX: originX,
+        minY: originY,
+        maxX: originX + outerW,
+        maxY: originY + outerH,
+      };
+      for (const eIdx of edgeIndices) {
+        edgeLaneBounds.set(eIdx, secBounds);
+      }
+
+      if (showLaneFrames) {
+        lanes.push({
+          key: `lane:${lanes.length}:${meta.label}`,
+          label: meta.label,
+          standalone,
+          memberIds: [...res.positions.keys()],
+          x: originX,
+          y: originY,
+          w: outerW,
+          h: outerH,
+        });
+      }
+
+      minX = Math.min(minX, secBounds.minX);
+      minY = Math.min(minY, secBounds.minY);
+      maxX = Math.max(maxX, secBounds.maxX);
+      maxY = Math.max(maxY, secBounds.maxY);
+
+      return { outerW, outerH };
+    }
+
+    if (direction === "TB") {
+      const tallestLaneH = Math.max(
+        nodeH + lanePadTop + lanePadBottom,
+        ...laneResults.map((s) => s.res.height + lanePadTop + lanePadBottom),
+      );
+      const maxRowWidth = Math.max(2400, Math.round(tallestLaneH * 3.1));
+      let cursorX = pad;
+      let cursorY = pad;
+      let rowMaxH = 0;
+      const placedCols = [];
+
+      for (const sec of laneResults) {
+        const nextW = sec.res.width + lanePadX * 2;
+        if (cursorX > pad && cursorX - pad + nextW > maxRowWidth) {
+          cursorX = pad;
+          cursorY += rowMaxH + laneGap;
+          rowMaxH = 0;
+        }
+        const { outerW, outerH } = placeSection(sec, cursorX, cursorY);
+        placedCols.push({ x: cursorX, y: cursorY, w: outerW, bottomY: cursorY + outerH });
+        cursorX += outerW + laneGap;
+        rowMaxH = Math.max(rowMaxH, outerH);
+      }
+      if (standaloneResult) {
+        const stW = standaloneResult.res.width + lanePadX * 2;
+        const stH = standaloneResult.res.height + lanePadTop + lanePadBottom;
+        const bottomRowMaxY = cursorY + rowMaxH;
+        const candidate = placedCols
+          .filter((c) => c.w >= stW && c.bottomY + laneGap + stH <= bottomRowMaxY + 40)
+          .sort((a, b) => a.bottomY - b.bottomY || b.x - a.x)[0];
+        if (candidate) {
+          placeSection(standaloneResult, candidate.x, candidate.bottomY + laneGap);
+        } else {
+          placeSection(standaloneResult, pad, bottomRowMaxY + laneGap);
+        }
+      }
+    } else {
+      let cursorY = pad;
+      for (const sec of laneResults) {
+        const { outerH } = placeSection(sec, pad, cursorY);
+        cursorY += outerH + laneGap;
+      }
+      if (standaloneResult) {
+        placeSection(standaloneResult, pad, cursorY);
+      }
+    }
+
+    const bounds = {
+      minX: Number.isFinite(minX) ? minX : pad,
+      minY: Number.isFinite(minY) ? minY : pad,
+      maxX: Math.max(Number.isFinite(maxX) ? maxX : pad + nodeW, pad + nodeW),
+      maxY: Math.max(Number.isFinite(maxY) ? maxY : pad + nodeH, pad + nodeH),
+    };
+
+    const edgeRoutes = computeEdgeRoutes(edges, edgeLaneBounds);
+
+    return {
+      positions,
+      groups,
+      lanes,
+      rankBrackets,
+      edgeRoutes,
       bounds,
       width: bounds.maxX + pad,
       height: bounds.maxY + pad,
@@ -388,11 +888,9 @@
     return dst.x < src.x + src.w - 10;
   }
 
-  const ARROW_TIP_OFFSET = 10;
-
   function routeEdge(src, dst, direction, opts = {}) {
     const channel = opts.channelIndex || 0;
-    const bounds = opts.bounds || null;
+    const bounds = opts.laneBounds || opts.bounds || null;
 
     if (direction === "TB") {
       const sx = src.x + src.w / 2;
@@ -400,7 +898,7 @@
       const tx = dst.x + dst.w / 2;
       const ty = dst.y;
       if (ty < sy - 10) {
-        const outerX = Math.max(src.x + src.w, dst.x + dst.w, bounds ? bounds.maxX : 0) + 34 + channel * 18;
+        const outerX = Math.max(src.x + src.w, dst.x + dst.w, bounds ? bounds.maxX : 0) + 28 + channel * 18;
         const py0 = src.y + src.h / 2;
         const py1 = dst.y + dst.h / 2;
         const endX = dst.x + dst.w + ARROW_TIP_OFFSET;
@@ -423,9 +921,8 @@
     const tx = dst.x;
     const ty = dst.y + dst.h / 2;
     if (tx < sx - 10) {
-      // Staggered back-edge channel routed cleanly above column bounds
       const topRef = bounds ? Math.min(src.y, dst.y, bounds.minY) : Math.min(src.y, dst.y);
-      const archY = topRef - 28 - channel * 18;
+      const archY = topRef - 24 - channel * 18;
       const px0 = src.x + src.w / 2;
       const px1 = dst.x + dst.w / 2;
       const endY = dst.y - ARROW_TIP_OFFSET;
@@ -445,13 +942,13 @@
 
   function edgeMidpoint(src, dst, direction, opts = {}) {
     const channel = opts.channelIndex || 0;
-    const bounds = opts.bounds || null;
+    const bounds = opts.laneBounds || opts.bounds || null;
 
     if (direction === "TB") {
       const sy = src.y + src.h;
       const ty = dst.y;
       if (ty < sy - 10) {
-        const outerX = Math.max(src.x + src.w, dst.x + dst.w, bounds ? bounds.maxX : 0) + 34 + channel * 18;
+        const outerX = Math.max(src.x + src.w, dst.x + dst.w, bounds ? bounds.maxX : 0) + 28 + channel * 18;
         const p0x = src.x + src.w;
         const p3x = dst.x + dst.w + ARROW_TIP_OFFSET + 6;
         return {
@@ -469,7 +966,7 @@
     const tx = dst.x;
     if (tx < sx - 10) {
       const topRef = bounds ? Math.min(src.y, dst.y, bounds.minY) : Math.min(src.y, dst.y);
-      const archY = topRef - 28 - channel * 18;
+      const archY = topRef - 24 - channel * 18;
       return {
         x: (src.x + src.w / 2 + dst.x + dst.w / 2) / 2,
         y: 0.125 * src.y + 0.75 * archY + 0.125 * (dst.y - ARROW_TIP_OFFSET - 6),

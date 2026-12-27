@@ -54,6 +54,8 @@
     const parts = [];
     if (!selected) {
       parts.push(renderOverview(model, view, idx));
+    } else if (selected.type === "group") {
+      parts.push(renderGroupFocus(selected.group, model, idx, view));
     } else if (selected.type === "component") {
       parts.push(renderComponent(idx.compByName.get(selected.id), model, idx, view));
     } else if (selected.type === "file") {
@@ -113,6 +115,7 @@
         else if (act === "select-file") actions.selectNode("file", Number(val));
         else if (act === "select-symbol") actions.selectNode("symbol", Number(val));
         else if (act === "close-inspector") actions.closeInspector?.();
+        else if (act === "clear-focus") actions.clearGroupFocus?.();
         else if (act === "toggle-all-files") {
           showAllCompFiles = !showAllCompFiles;
           renderInspector(container, ctx);
@@ -134,6 +137,83 @@
         }
       });
     });
+  }
+
+  function renderGroupFocus(group, model, idx, view) {
+    const memberIds = group?.memberIds || [];
+    const kindLabel = group?.kind === "lane" ? (group.standalone ? "Standalone Modules" : "Subsystem") : "Group";
+    let totalFiles = 0;
+    let totalLoc = 0;
+    const rows = [];
+
+    if (view.level === "components") {
+      const comps = memberIds
+        .map((id) => idx.compByName.get(id))
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      for (const c of comps) {
+        totalFiles += c.files || 0;
+        totalLoc += c.loc || 0;
+        rows.push(`
+          <div class="link-row">
+            <button class="btn-link mono" type="button" data-action="select-component" data-val="${esc(c.name)}">${esc(c.name)}</button>
+            <span class="muted">${c.files} files · ${c.loc.toLocaleString()} LOC</span>
+            <button class="btn btn-sm" type="button" data-action="open-component" data-val="${esc(c.name)}">Open</button>
+          </div>
+        `);
+      }
+    } else if (view.level === "component") {
+      const files = memberIds
+        .map((id) => (String(id).startsWith("f:") ? model.files[Number(String(id).slice(2))] : null))
+        .filter(Boolean)
+        .sort((a, b) => a.path.localeCompare(b.path));
+      totalFiles = files.length;
+      for (const f of files) {
+        totalLoc += f.loc || 0;
+        rows.push(`
+          <div class="link-row">
+            <button class="btn-link mono" type="button" data-action="select-file" data-val="${f.id}">${esc(f.path)}</button>
+            <span class="muted">${f.loc} LOC</span>
+            <button class="btn btn-sm" type="button" data-action="open-file" data-val="${f.id}">Open</button>
+          </div>
+        `);
+      }
+    }
+
+    return `
+      <div class="insp-header">
+        <div class="insp-header-top">
+          <div class="insp-kind">${esc(kindLabel)}</div>
+          ${closeBtnHtml()}
+        </div>
+        <h2 class="insp-title">${esc(group?.label || "Group")}</h2>
+        <div class="insp-actions">
+          <button class="btn primary" type="button" data-action="clear-focus">Show Full Graph (Esc)</button>
+        </div>
+      </div>
+
+      <div class="metric-grid">
+        <div class="metric-card">
+          <div class="metric-val">${memberIds.length}</div>
+          <div class="metric-lbl">${view.level === "components" ? "Components" : "Items"}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val">${totalFiles.toLocaleString()}</div>
+          <div class="metric-lbl">Source Files</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-val">${totalLoc.toLocaleString()}</div>
+          <div class="metric-lbl">Non-Test LOC</div>
+        </div>
+      </div>
+
+      ${rows.length > 0 ? `
+        <div class="insp-section">
+          <h3>Members (${rows.length})</h3>
+          <div class="link-list">${rows.join("")}</div>
+        </div>
+      ` : ""}
+    `;
   }
 
   function renderOverview(model, view, idx) {

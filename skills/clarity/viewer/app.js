@@ -33,6 +33,7 @@
     view: { level: "components" },
     history: [],
     selected: null,
+    focusedGroup: null,
     direction: "TB",
     languages: new Set(),
     overlays: { violations: false, cycles: false, frag: false, ledger: false },
@@ -137,7 +138,7 @@
     applyTransform();
   }
 
-  function fitViewport() {
+  function fitBox(box, maxScale = 1.25) {
     const rect = svg.getBoundingClientRect();
     const topStack = document.getElementById("canvas-top-stack");
     const topInset = topStack ? Math.min(rect.height * 0.35, Math.max(56, topStack.offsetHeight + 22)) : 68;
@@ -145,13 +146,20 @@
     const sideInset = Math.min(32, Math.max(12, rect.width * 0.04));
     const availW = Math.max(120, rect.width - sideInset * 2);
     const availH = Math.max(120, rect.height - topInset - bottomInset);
-    const gw = Math.max(1, state.graph.width);
-    const gh = Math.max(1, state.graph.height);
-    const scale = Math.min(1.15, Math.max(0.08, Math.min(availW / gw, availH / gh)));
+    const pad = 28;
+    const bw = Math.max(1, box.w + pad * 2);
+    const bh = Math.max(1, box.h + pad * 2);
+    const scale = Math.min(maxScale, Math.max(0.08, Math.min(availW / bw, availH / bh)));
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
     state.pan.k = scale;
-    state.pan.x = (rect.width - gw * scale) / 2;
-    state.pan.y = topInset + (availH - gh * scale) / 2;
+    state.pan.x = rect.width / 2 - cx * scale;
+    state.pan.y = topInset + availH / 2 - cy * scale;
     applyTransform();
+  }
+
+  function fitViewport() {
+    fitBox({ x: 0, y: 0, w: Math.max(1, state.graph.width), h: Math.max(1, state.graph.height) }, 1.15);
   }
 
   function syncThemeUI() {
@@ -392,9 +400,21 @@
     });
   }
 
+  function inspectorSelection() {
+    if (state.selected) return state.selected;
+    if (state.focusedGroup) return { type: "group", group: state.focusedGroup };
+    return null;
+  }
+
   function refreshHighlight() {
     if (state.rendered) {
-      applyHighlight(state.rendered.nodeEls, state.rendered.edgeEls, state, overlayUi);
+      applyHighlight(
+        state.rendered.nodeEls,
+        state.rendered.edgeEls,
+        state,
+        overlayUi,
+        state.rendered.groupEls,
+      );
     }
   }
 
@@ -406,8 +426,21 @@
 
   function selectGraphNode(n) {
     state.selected = { type: n.nodeType, id: n.targetId, graphNodeId: n.id };
+    state.focusedGroup = null;
     refreshHighlight();
-    renderInspector(inspectorEl, { model, idx, view: state.view, selected: state.selected, actions });
+    renderInspector(inspectorEl, { model, idx, view: state.view, selected: inspectorSelection(), actions });
+  }
+
+  function focusGroup(grp) {
+    if (state.focusedGroup && state.focusedGroup.key === grp.key) {
+      actions.clearGroupFocus();
+      return;
+    }
+    state.selected = null;
+    state.focusedGroup = grp;
+    refreshHighlight();
+    fitBox(grp, 1.35);
+    renderInspector(inspectorEl, { model, idx, view: state.view, selected: inspectorSelection(), actions });
   }
 
   function render() {
@@ -418,6 +451,7 @@
       nodeH: built.nodeH,
     });
     state.graph = { ...built, ...layout };
+    state.focusedGroup = null;
 
     depthBar.classList.toggle("visible", state.view.level === "callpath");
     if (state.view.level === "callpath") {
@@ -428,14 +462,19 @@
       });
     }
 
-    state.rendered = drawGraphSvg(svgLayers, state, { onSelect: selectGraphNode, onDrill: drillIntoNode });
+    state.rendered = drawGraphSvg(svgLayers, state, {
+      onSelect: selectGraphNode,
+      onDrill: drillIntoNode,
+      onFocusGroup: focusGroup,
+      wasPanMoved: () => panMoved,
+    });
     refreshHighlight();
     renderBreadcrumbs();
     updateBackButton();
     updateLegendHint();
     updateTruncationBanner();
     updateEmptyState();
-    renderInspector(inspectorEl, { model, idx, view: state.view, selected: state.selected, actions });
+    renderInspector(inspectorEl, { model, idx, view: state.view, selected: inspectorSelection(), actions });
     syncUrlHash();
     fitViewport();
   }
@@ -465,8 +504,16 @@
       navigate({ level: "callpath", symId, depth }, { type: "symbol", id: symId, graphNodeId: `s:${symId}` }),
     selectNode: (type, id) => {
       state.selected = { type, id };
+      state.focusedGroup = null;
       refreshHighlight();
-      renderInspector(inspectorEl, { model, idx, view: state.view, selected: state.selected, actions });
+      renderInspector(inspectorEl, { model, idx, view: state.view, selected: inspectorSelection(), actions });
+    },
+    clearGroupFocus: () => {
+      state.focusedGroup = null;
+      state.selected = null;
+      refreshHighlight();
+      fitViewport();
+      if (model) renderInspector(inspectorEl, { model, idx, view: state.view, selected: null, actions });
     },
     closeInspector: () => setInspectorOpen(false),
     goBack: () => {
@@ -504,6 +551,10 @@
   svg.addEventListener("click", () => {
     if (panMoved) {
       panMoved = false;
+      return;
+    }
+    if (state.focusedGroup) {
+      actions.clearGroupFocus();
       return;
     }
     if (!state.selected) return;
@@ -697,7 +748,13 @@
   inspectorScrim.addEventListener("click", () => setInspectorOpen(false));
 
   btnBack.addEventListener("click", actions.goBack);
-  document.getElementById("btn-fit").addEventListener("click", fitViewport);
+  document.getElementById("btn-fit").addEventListener("click", () => {
+    if (state.focusedGroup) {
+      actions.clearGroupFocus();
+    } else {
+      fitViewport();
+    }
+  });
   document.getElementById("btn-zoom-in").addEventListener("click", () => {
     const rect = svg.getBoundingClientRect();
     zoomAt(rect.width / 2, rect.height / 2, 1.2);
@@ -841,6 +898,10 @@
           setInspectorOpen(false);
           return;
         }
+        if (state.focusedGroup) {
+          actions.clearGroupFocus();
+          return;
+        }
         state.selected = null;
         refreshHighlight();
         if (model) renderInspector(inspectorEl, { model, idx, view: state.view, selected: null, actions });
@@ -859,7 +920,8 @@
       openHelp();
     } else if (e.key === "f") {
       e.preventDefault();
-      fitViewport();
+      if (state.focusedGroup) actions.clearGroupFocus();
+      else fitViewport();
     } else if (e.key === "+" || e.key === "=") {
       e.preventDefault();
       const rect = svg.getBoundingClientRect();
