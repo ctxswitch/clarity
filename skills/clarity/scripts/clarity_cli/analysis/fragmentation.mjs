@@ -3,7 +3,7 @@
  * Flags directories with concrete structural clues of arbitrary/LOC-cap splitting:
  * - intra-directory sibling import cycles (2- to 4-file ping-pong splits)
  * - Rust inherent `impl Type` blocks scattered across 3+ files (dir-local or component-wide)
- * - artificial continuation splits (`foo` + `foo_ext`/`foo_ops`/`foo_types`/`foo_helpers`/`foo_part*`)
+ * - artificial continuation splits (`foo` + `foo_ext`/`foo_extra`/`foo_ops`/`foo_part*`/`foo_more`)
  * - single-consumer sibling shard clusters (one non-barrel file exclusively owning 3+ private sibling shards)
  * - over-sharded small coupled directories (3+ files <= 600 LOC total with internal sibling coupling)
  * - dense sibling cross-talk webs (>= 2.0 sibling edges per file in 5+ file dirs)
@@ -31,8 +31,7 @@ const BARREL_FILES = new Set([
 
 const CRATE_ROOT_BASENAMES = new Set(["lib.rs", "main.rs", "main.go", "main.py", "__main__.py"]);
 
-const CONTINUATION_SPLIT_RE =
-  /^(.+?)[-_](ext|extra|ops|types|helpers?|utils?|impl|part\d*|more|methods|internal|private)(\.[^.]+)$/i;
+const CONTINUATION_SPLIT_RE = /^(.+?)[-_](ext|extra|ops|part\d*|more)(\.[^.]+)$/i;
 
 export function isBarrelFile(relPath) {
   return BARREL_FILES.has(path.posix.basename(String(relPath || "")));
@@ -251,7 +250,7 @@ export function detectFragmentation(cfg, analyses, { limit = Infinity } = {}) {
         : `${ty} (${filesInDir.size} files)`,
     );
 
-    // 3. Artificial continuation splits (`foo.rs` + `foo_ext.rs` / `foo_ops.rs` / `foo_types.rs` / etc.)
+    // 3. Artificial continuation splits (`foo.rs` + `foo_ext.rs` / `foo_extra.rs` / `foo_ops.rs` / `foo_part*.rs` / `foo_more.rs`)
     const byStem = new Map();
     for (const f of nonBarrels) {
       byStem.set(path.posix.basename(f.relPath).replace(/\.[^.]+$/, ""), f);
