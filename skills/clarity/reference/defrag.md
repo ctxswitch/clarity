@@ -23,7 +23,9 @@ Read the files in the target directory and check who imports them externally. Lo
 - **Shattered single type or linear workflow:** One struct's inherent `impl` or one sequential pipeline split across 4+ sibling files with heavy `super::` reach-backs purely to stay under an arbitrary line count.
 - **Standalone re-export files & tiny shards:** 1–20 line standalone pass-through re-export files or small directories of coupled 30–60 line files that read far more clearly as 1–2 cohesive files.
 
-**Cohesion gate (early refusal):** Do **not** merge genuinely independent files that merely share a folder (e.g., one file per database table, one file per RPC service, independent UI primitives, or separate responsibilities that would create mixed-concern sprawl if combined). Only merge when the files share one cohesive concept/type and combining them makes top-to-bottom human reading *clearer*. If the current layout is already cohesive, make **zero edits**, skip Steps 3–5, and report why.
+**Cohesion gate (early refusal):** Do **not** merge genuinely independent files that merely share a folder (e.g., one file per database table, one file per RPC service, independent UI primitives, or separate responsibilities that would create mixed-concern sprawl if combined). Only merge when the files share one cohesive concept/type and combining them makes top-to-bottom human reading *clearer*. If the current layout is already cohesive (for example, a 1,600+ LOC type cleanly grouped into 4–5 idiomatic `impl Type` files with zero cycles), make **zero edits**, skip Steps 3–5, and recommend asking the user to approve the `frag:*` signal as benign.
+
+**No Detector Gaming (Hard Rule):** Never silence a `split_impls` (`inherent impl split across files`) or fragmentation signal by keeping the same files and mechanically rewriting idiomatic `&self` / `impl Type` methods into free functions taking `&Type` (e.g., `plan::run(&self)` instead of `self.plan()`) or inventing a pass-through wrapper struct (e.g., `RestClient`) solely to dodge the regex. A `defrag` pass MUST either **actually consolidate files** (reducing file count and improving locality of behavior) or **stop at the cohesion gate** and let the user approve the multi-file split as benign.
 
 ## Step 3: Plan the consolidated layout
 
@@ -57,5 +59,6 @@ Report concisely:
 
 **Avoid:**
 - Merging unrelated concerns into one catch-all file just to lower file count.
+- **Gaming `split_impls` without consolidating files:** never convert `impl Type { fn f(&self) }` into free functions `mod::f(&Type)` or wrap `&self` in a new pass-through struct across the same files just to clear a fragmentation warning.
 - Leaving dead re-export shims behind after updating all internal callers.
 - Crossing component boundaries in `.clarity/boundaries.json`.
