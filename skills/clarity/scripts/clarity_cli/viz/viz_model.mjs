@@ -5,6 +5,8 @@
  *   Level 3: Functions/methods/types & cross-file functional call paths
  */
 
+import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { analyzeFile, loadTsconfigAliases } from "../analysis/analyzers.mjs";
 import { checkSingleFile, resolveImportTargetComponent } from "../analysis/checker.mjs";
@@ -15,8 +17,34 @@ import {
   findStronglyConnectedComponents,
   isParentBarrelReexport,
 } from "../analysis/fragmentation.mjs";
+import { isAnnotationFresh, loadGraph } from "../core/graph_store.mjs";
 import { listFindings } from "../core/ledger.mjs";
 import { extractFileSymbols, resolveCallEdges } from "../analysis/symbols.mjs";
+
+function createFreshAnnotationChecker(cfg) {
+  const cached = loadGraph(cfg);
+  const annotations = cached?.annotations;
+  if (!annotations || typeof annotations !== "object" || Object.keys(annotations).length === 0) {
+    return () => false;
+  }
+  const liveHashes = {};
+  const hashFile = (rel) => {
+    if (liveHashes[rel] !== undefined) return liveHashes[rel];
+    try {
+      const raw = fs.readFileSync(path.join(cfg.repoRoot, rel), "utf8");
+      liveHashes[rel] = { hash: crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16) };
+    } catch {
+      liveHashes[rel] = null;
+    }
+    return liveHashes[rel];
+  };
+  return (signalKey) => {
+    const ann = signalKey ? annotations[signalKey] : null;
+    if (!ann || !ann.files || typeof ann.files !== "object") return false;
+    for (const rel of Object.keys(ann.files)) hashFile(rel);
+    return isAnnotationFresh(ann, liveHashes);
+  };
+}
 
 export function buildVisualizationModel(cfg, opts = {}) {
   const { files: targetPaths, scope } = collectTargetFiles(cfg, {
@@ -92,8 +120,10 @@ export function buildVisualizationModel(cfg, opts = {}) {
     }
   }
 
-  // Fragmentation signals + sibling cycle lookup
-  const fragSignals = detectFragmentation(cfg, analyses, { limit: 100 });
+  const isFreshBenign = createFreshAnnotationChecker(cfg);
+
+  // Fragmentation signals + sibling cycle lookup (honoring fresh approved benign annotations in .clarity/graph.json)
+  const fragSignals = detectFragmentation(cfg, analyses, { limit: 100 }).filter((sig) => !isFreshBenign(sig.signal_key));
   const fragByDir = {};
   const siblingCycleEdgeSet = new Set();
   for (const sig of fragSignals) {
@@ -191,8 +221,9 @@ export function buildVisualizationModel(cfg, opts = {}) {
   );
   const fileCycles = [];
   for (const sccIds of fileSccs) {
-    const sccIdSet = new Set(sccIds);
     const sccPaths = sccIds.map((id) => fileMetaList[id].path).sort();
+    if (isFreshBenign(`import_cycle:${sccPaths[0]}`)) continue;
+    const sccIdSet = new Set(sccIds);
     fileCycles.push(sccPaths);
     for (const fromId of sccIds) {
       fileMetaList[fromId].in_sibling_cycle = true;

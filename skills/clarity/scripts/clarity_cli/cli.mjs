@@ -298,24 +298,28 @@ function cmdLedger(argv) {
         : [parsed];
     const added = addFindings(cfg.repoRoot, items);
     const dismissed = !Array.isArray(parsed) && Array.isArray(parsed?.dismissed_signals) ? parsed.dismissed_signals : [];
-    const approveCycles = Boolean(flags["approve-cycle-waivers"]);
+    const approveStructural = Boolean(flags["approve-structural-waivers"] || flags["approve-cycle-waivers"]);
     if (dismissed.length > 0) {
       const annotated = [];
       const pendingCycleApprovals = [];
+      const pendingFragApprovals = [];
       for (const d of dismissed) {
         if (!d || typeof d !== "object") continue;
         const key = String(d.signal_key || d.key || "").trim();
         if (!key) continue;
         const filesList = Array.isArray(d.files) ? d.files : d.file ? [d.file] : [];
         const isCycleKey = key.startsWith("import_cycle:") || key.startsWith("component_cycle:");
-        if (isCycleKey && !approveCycles) {
-          pendingCycleApprovals.push({
+        const isFragKey = key.startsWith("frag:");
+        if ((isCycleKey || isFragKey) && !approveStructural) {
+          const entry = {
             signal_key: key,
             files: filesList,
             verdict: d.verdict || "benign",
             note: d.note || d.reason || "",
             requires_user_approval: true,
-          });
+          };
+          if (isCycleKey) pendingCycleApprovals.push(entry);
+          else pendingFragApprovals.push(entry);
           continue;
         }
         annotated.push(
@@ -327,16 +331,18 @@ function cmdLedger(argv) {
           }),
         );
       }
-      if (pendingCycleApprovals.length > 0) {
+      const pendingTotal = pendingCycleApprovals.length + pendingFragApprovals.length;
+      if (pendingTotal > 0) {
         process.stderr.write(
-          `[clarity] held ${pendingCycleApprovals.length} cycle dismissal(s) for explicit user approval — ` +
-            "surface to user to allow or deny before persisting with --approve-cycle-waivers\n",
+          `[clarity] held ${pendingTotal} structural dismissal(s) (${pendingCycleApprovals.length} cycle, ${pendingFragApprovals.length} frag) for explicit user approval — ` +
+            "surface to user to allow or deny before persisting with --approve-structural-waivers\n",
         );
       }
       printJson({
         findings: added,
         annotated_signals: annotated,
         ...(pendingCycleApprovals.length > 0 ? { pending_cycle_approvals: pendingCycleApprovals } : {}),
+        ...(pendingFragApprovals.length > 0 ? { pending_frag_approvals: pendingFragApprovals } : {}),
       });
       return 0;
     }

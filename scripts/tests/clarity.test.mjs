@@ -2171,3 +2171,102 @@ test("clarity ledger add holds import_cycle dismissals in pending_cycle_approval
     assert.equal(afterApproved.code_graph.leads.modularity.import_cycles.length, 0);
   });
 });
+
+test("detects continuation splits, single-owner sibling shards, over-sharded small dirs, component-wide split impls, and syncs approved frag/cycle annotations with visualizer", () => {
+  const clarityBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../skills/clarity/scripts/clarity");
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "core", paths: ["crates/app/src/**"] },
+          { name: "ui", paths: ["ui/src/**"] },
+        ],
+      }),
+    );
+
+    // 1. Artificial continuation split: `objects.rs` + `objects_ext.rs`
+    writeFile(root, "crates/app/src/mock/objects.rs", `pub struct Obj;\n${"// a\n".repeat(120)}`);
+    writeFile(root, "crates/app/src/mock/objects_ext.rs", `use super::objects::Obj;\npub fn make_obj() -> Obj { Obj }\n${"// b\n".repeat(120)}`);
+
+    // 2. Over-sharded small coupled dir (3 files, <= 600 LOC, internal coupling: interface traits.rs + types.rs + mod.rs)
+    writeFile(root, "crates/app/src/git/mod.rs", "pub mod traits;\npub mod types;\npub use traits::Provider;\npub use types::Repo;\n");
+    writeFile(root, "crates/app/src/git/traits.rs", "use super::types::Repo;\npub trait Provider { fn fetch(&self) -> Repo; }\n");
+    writeFile(root, "crates/app/src/git/types.rs", "pub struct Repo { pub name: String }\n");
+
+    // 3. Component-wide inherent impl split across 2 subdirectories (4 files total, 2 in each dir)
+    writeFile(root, "crates/app/src/fs/mod.rs", `pub struct Fs;\nimpl Fs { pub fn a(&self) {} }\n${"// l\n".repeat(140)}`);
+    writeFile(root, "crates/app/src/fs/state.rs", `use super::Fs;\nimpl Fs { pub fn b(&self) {} }\n${"// l\n".repeat(140)}`);
+    writeFile(root, "crates/app/src/fs/ops/read.rs", `use super::super::Fs;\nimpl Fs { pub fn c(&self) {} }\n${"// l\n".repeat(140)}`);
+    writeFile(root, "crates/app/src/fs/ops/write.rs", `use super::super::Fs;\nimpl Fs { pub fn d(&self) {} }\n${"// l\n".repeat(140)}`);
+
+    // 4. Single-owner sibling shard cluster: Editor.tsx exclusively owns 3 small sibling shards (non-barrel)
+    writeFile(
+      root,
+      "ui/src/editor/Editor.tsx",
+      'import { a } from "./PartA";\nimport { b } from "./PartB";\nimport { c } from "./PartC";\nexport function Editor() { return a() + b() + c(); }\n',
+    );
+    writeFile(root, "ui/src/editor/PartA.tsx", "export function a() { return 1; }\n");
+    writeFile(root, "ui/src/editor/PartB.tsx", "export function b() { return 2; }\n");
+    writeFile(root, "ui/src/editor/PartC.tsx", "export function c() { return 3; }\n");
+
+    // 5. Barrel index.ts re-exporting independent primitives -> must NOT trigger single_owner_shards
+    writeFile(
+      root,
+      "ui/src/primitives/index.ts",
+      'export { Btn } from "./Btn";\nexport { Tag } from "./Tag";\nexport { Pill } from "./Pill";\n',
+    );
+    writeFile(root, "ui/src/primitives/Btn.tsx", `export function Btn() { return "b"; }\n${"// x\n".repeat(250)}`);
+    writeFile(root, "ui/src/primitives/Tag.tsx", `export function Tag() { return "t"; }\n${"// x\n".repeat(250)}`);
+    writeFile(root, "ui/src/primitives/Pill.tsx", `export function Pill() { return "p"; }\n${"// x\n".repeat(250)}`);
+
+    const cfg = loadBoundaries(root);
+    initLedger(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true, saveGraph: true });
+    const byDir = new Map(res.fragmentation_signals.map((s) => [s.dir, s]));
+
+    assert.ok(byDir.get("crates/app/src/mock")?.continuation_splits?.length === 1);
+    assert.ok(byDir.get("crates/app/src/git")?.reasons.some((r) => r.includes("over-sharded small coupled dir")));
+    assert.ok(byDir.get("crates/app/src/fs")?.split_impls?.some((s) => s.includes("4 files across 2 dirs")));
+    assert.ok(byDir.get("crates/app/src/fs/ops")?.split_impls?.some((s) => s.includes("4 files across 2 dirs")));
+    assert.ok(byDir.get("ui/src/editor")?.single_owner_shards?.some((s) => s.owner === "Editor.tsx" && s.shard_count === 3));
+    assert.equal(byDir.has("ui/src/primitives"), false, "barrel primitive folder must not be flagged");
+
+    // `clarity ledger add` holds `frag:*` dismissal in pending_frag_approvals until explicitly approved
+    const payloadPath = path.join(root, "frag-dismiss.json");
+    fs.writeFileSync(
+      payloadPath,
+      JSON.stringify({
+        findings: [],
+        dismissed_signals: [
+          {
+            signal_key: "frag:crates/app/src/mock",
+            files: ["crates/app/src/mock/objects.rs", "crates/app/src/mock/objects_ext.rs"],
+            verdict: "benign",
+            note: "Approved by user",
+          },
+        ],
+      }),
+    );
+
+    const held = JSON.parse(execFileSync(clarityBin, ["ledger", "add", "--json", payloadPath], { cwd: root, encoding: "utf8" }));
+    assert.equal(held.pending_frag_approvals.length, 1);
+    assert.equal(held.pending_frag_approvals[0].signal_key, "frag:crates/app/src/mock");
+
+    // Still visible in visualizer BEFORE approval
+    const vizBefore = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(Boolean(vizBefore.fragmentation_dirs["crates/app/src/mock"]), true);
+
+    // Approved with `--approve-structural-waivers` -> clears in BOTH `runCheck` AND `buildVisualizationModel`
+    execFileSync(clarityBin, ["ledger", "add", "--json", payloadPath, "--approve-structural-waivers"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const resAfter = runCheck(cfg, { scanAll: true, includeGraph: true });
+    assert.equal(resAfter.fragmentation_signals.some((s) => s.dir === "crates/app/src/mock"), false);
+    const vizAfter = buildVisualizationModel(cfg, { scanAll: true });
+    assert.equal(Boolean(vizAfter.fragmentation_dirs["crates/app/src/mock"]), false);
+  });
+});
