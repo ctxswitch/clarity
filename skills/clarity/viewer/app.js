@@ -8,13 +8,23 @@
 
 (function initApp() {
   const { layoutLayeredGraph } = window.ClarityLayout;
-  const { indexModel, buildGraphForView, describeViewForPersist, resolvePersistedView, viewsEqual } =
-    window.ClarityGraphModel;
+  const {
+    formatLanguageLabel,
+    collectLanguageStats,
+    filterModelByLanguages,
+    indexModel,
+    buildGraphForView,
+    describeViewForPersist,
+    resolvePersistedView,
+    viewsEqual,
+  } = window.ClarityGraphModel;
   const { drawGraphSvg, applyHighlight } = window.ClarityRenderer;
   const { renderInspector, setupSearch } = window.ClarityInspector;
 
   const THEME_STORAGE_KEY = "clarity-viewer-theme";
 
+  let rawModel = null;
+  let availableLangs = [];
   let model = null;
   let idx = null;
   let search = null;
@@ -24,6 +34,7 @@
     history: [],
     selected: null,
     direction: "TB",
+    languages: new Set(),
     overlays: { violations: false, cycles: false, frag: false, ledger: false },
     expandCaps: false,
     onboardDismissed: false,
@@ -66,6 +77,16 @@
   const menuRefresh = document.getElementById("menu-refresh");
   const btnInspector = document.getElementById("btn-inspector");
   const btnTheme = document.getElementById("btn-theme");
+  const langWrap = document.getElementById("lang-wrap");
+  const btnLang = document.getElementById("btn-lang");
+  const langBtnLabel = document.getElementById("lang-btn-label");
+  const countLang = document.getElementById("count-lang");
+  const langMenu = document.getElementById("lang-menu");
+  const langList = document.getElementById("lang-list");
+  const btnClearLangs = document.getElementById("btn-clear-langs");
+  const bannerLang = document.getElementById("banner-lang");
+  const bannerLangText = document.getElementById("banner-lang-text");
+  const btnLangBannerClear = document.getElementById("btn-lang-banner-clear");
   const btnHealth = document.getElementById("btn-health");
   const healthMenu = document.getElementById("health-menu");
   const btnMore = document.getElementById("btn-more");
@@ -177,6 +198,8 @@
   window.addEventListener("resize", syncResponsiveChrome);
 
   function closePopovers() {
+    if (langMenu) langMenu.classList.remove("open");
+    if (btnLang) btnLang.setAttribute("aria-expanded", "false");
     healthMenu.classList.remove("open");
     btnHealth.setAttribute("aria-expanded", "false");
     moreMenu.classList.remove("open");
@@ -223,6 +246,7 @@
       }
     }
     if (state.direction !== "TB") p.set("dir", state.direction);
+    if (state.languages.size > 0) p.set("lang", [...state.languages].sort().join(","));
     const activeOv = Object.entries(state.overlays).filter(([, on]) => on).map(([k]) => k);
     if (activeOv.length) p.set("ov", activeOv.join(","));
     const nextHash = `#${p.toString()}`;
@@ -246,6 +270,15 @@
         if (k in state.overlays) state.overlays[k] = true;
       }
       syncOverlayButtons();
+    }
+    const langParam = p.get("lang");
+    if (langParam) {
+      state.languages = new Set(
+        langParam
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      );
     }
     const level = p.get("l");
     if (level === "components") return { level: "components" };
@@ -523,6 +556,123 @@
     if (model) renderInspector(inspectorEl, { model, idx, view: state.view, selected: null, actions });
   });
 
+  // Language filter UI
+  function syncLanguageUI() {
+    if (!langWrap || !langList) return;
+    if (availableLangs.length === 0) {
+      langWrap.style.display = "none";
+      if (bannerLang) bannerLang.hidden = true;
+      return;
+    }
+    langWrap.style.display = "";
+    const active = [...state.languages].sort();
+    const isFiltered = active.length > 0 && active.length < availableLangs.length;
+
+    btnLang.classList.toggle("active", isFiltered);
+    if (!isFiltered) {
+      langBtnLabel.textContent = "Languages";
+      countLang.textContent = availableLangs.length === 1 ? availableLangs[0].label : "All";
+      btnClearLangs.disabled = true;
+    } else if (active.length === 1) {
+      langBtnLabel.textContent = formatLanguageLabel(active[0]);
+      countLang.textContent = String(model?.meta?.files_count ?? 0);
+      btnClearLangs.disabled = false;
+    } else {
+      langBtnLabel.textContent = `${active.length} langs`;
+      countLang.textContent = String(model?.meta?.files_count ?? 0);
+      btnClearLangs.disabled = false;
+    }
+
+    langList.innerHTML = "";
+    for (const item of availableLangs) {
+      const selected = state.languages.has(item.lang);
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = `overlay-row accent${selected ? " active" : ""}`;
+      row.setAttribute("data-lang", item.lang);
+      row.setAttribute("aria-pressed", String(selected));
+      row.title = selected
+        ? `Remove ${item.label} from language filter`
+        : state.languages.size === 0
+          ? `Show only ${item.label} files`
+          : `Add ${item.label} to language filter`;
+
+      const mainSpan = document.createElement("span");
+      mainSpan.className = "overlay-row-main";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "overlay-name";
+      nameSpan.textContent = item.label;
+      const descSpan = document.createElement("span");
+      descSpan.className = "overlay-desc";
+      descSpan.textContent = `${item.loc.toLocaleString()} LOC · ${item.components} ${item.components === 1 ? "component" : "components"}`;
+      mainSpan.appendChild(nameSpan);
+      mainSpan.appendChild(descSpan);
+
+      const pill = document.createElement("span");
+      pill.className = "pill-count";
+      pill.textContent = String(item.files);
+
+      row.appendChild(mainSpan);
+      row.appendChild(pill);
+      row.addEventListener("click", () => toggleLanguage(item.lang));
+      langList.appendChild(row);
+    }
+
+    if (bannerLang) {
+      if (isFiltered && rawModel && model) {
+        const names = active.map(formatLanguageLabel).join(", ");
+        bannerLangText.textContent = `Filtered to ${names} (${model.meta.files_count} of ${rawModel.meta.files_count} files · ${model.meta.components_count} of ${rawModel.meta.components_count} components)`;
+        bannerLang.hidden = false;
+      } else {
+        bannerLang.hidden = true;
+      }
+    }
+  }
+
+  function applyLanguageFilter(nextLangs) {
+    if (!rawModel) return;
+    const valid = new Set(availableLangs.map((l) => l.lang));
+    const cleaned = new Set([...nextLangs].filter((l) => valid.has(l)));
+    if (cleaned.size >= valid.size) cleaned.clear();
+
+    const prevDesc = model && idx ? describeViewForPersist(model, idx, state.view) : null;
+    state.languages = cleaned;
+    model = filterModelByLanguages(rawModel, state.languages);
+    idx = indexModel(model);
+
+    let nextView = prevDesc ? resolvePersistedView(model, idx, prevDesc) : null;
+    if (!nextView) {
+      nextView = model.components.length === 1
+        ? { level: "component", compName: model.components[0].name }
+        : { level: "components" };
+    }
+    state.view = nextView;
+    state.history = [];
+    state.selected = null;
+    state.expandCaps = false;
+
+    updateDiagnosticCounts(model.meta);
+    syncLanguageUI();
+    search = setupSearch(model, idx, actions);
+    render();
+  }
+
+  function toggleLanguage(lang) {
+    const next = new Set(state.languages);
+    if (next.has(lang)) next.delete(lang);
+    else next.add(lang);
+    applyLanguageFilter(next);
+  }
+
+  function clearLanguageFilter() {
+    if (state.languages.size === 0) return;
+    applyLanguageFilter(new Set());
+  }
+
+  if (btnLang) btnLang.addEventListener("click", (e) => { e.stopPropagation(); togglePopover(btnLang, langMenu); });
+  if (btnClearLangs) btnClearLangs.addEventListener("click", clearLanguageFilter);
+  if (btnLangBannerClear) btnLangBannerClear.addEventListener("click", clearLanguageFilter);
+
   // Toolbar controls
   document.getElementById("btn-search").addEventListener("click", () => { closePopovers(); search?.open(); });
   btnHealth.addEventListener("click", (e) => { e.stopPropagation(); togglePopover(btnHealth, healthMenu); });
@@ -678,7 +828,11 @@
     if (e.key === "Escape") {
       if (!helpModal.hidden) { closeHelp(); return; }
       if (!loaderOverlay.hidden) { closeLoader(); return; }
-      if (healthMenu.classList.contains("open") || moreMenu.classList.contains("open")) {
+      if (
+        (langMenu && langMenu.classList.contains("open")) ||
+        healthMenu.classList.contains("open") ||
+        moreMenu.classList.contains("open")
+      ) {
         closePopovers();
         return;
       }
@@ -783,16 +937,29 @@
   }
 
   function mountModel(nextModel, preserveDesc = null) {
-    const isInitialMount = !model;
-    model = nextModel;
+    const isInitialMount = !rawModel;
+    rawModel = nextModel;
+    availableLangs = collectLanguageStats(rawModel);
+
+    let hashDesc = null;
+    if (isInitialMount) {
+      hashDesc = parseInitialHash();
+    }
+
+    // Prune any persisted language filter entries not present in this snapshot
+    const validLangs = new Set(availableLangs.map((l) => l.lang));
+    const pruned = new Set([...state.languages].filter((l) => validLangs.has(l)));
+    if (pruned.size >= validLangs.size) pruned.clear();
+    state.languages = pruned;
+
+    model = filterModelByLanguages(rawModel, state.languages);
     idx = indexModel(model);
 
     let initialView = null;
     if (preserveDesc) {
       initialView = resolvePersistedView(model, idx, preserveDesc);
-    } else if (isInitialMount) {
-      const hashDesc = parseInitialHash();
-      if (hashDesc) initialView = resolvePersistedView(model, idx, hashDesc);
+    } else if (hashDesc) {
+      initialView = resolvePersistedView(model, idx, hashDesc);
     }
 
     let showOnboard = false;
@@ -800,7 +967,7 @@
       if (model.components.length === 1) {
         const lone = model.components[0];
         initialView = { level: "component", compName: lone.name };
-        showOnboard = !state.onboardDismissed;
+        showOnboard = !state.onboardDismissed && state.languages.size === 0;
         bannerOnboardText.textContent =
           lone.name === "unowned"
             ? `No component boundaries configured yet — showing all ${lone.files} files. Run clarity init to define components.`
@@ -819,6 +986,7 @@
     document.title = `Clarity Map — ${model.meta.repo_name} (${model.meta.scope})`;
     updateDiagnosticCounts(model.meta);
     syncOverlayButtons();
+    syncLanguageUI();
     search = setupSearch(model, idx, actions);
     loaderOverlay.hidden = true;
     render();

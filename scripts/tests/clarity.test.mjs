@@ -1525,3 +1525,176 @@ test("enforces zero-sharding, zero-deferral, and zero-dotdir-temp-read invariant
     }
   }
 });
+
+test("visualizer graph_model filters polyglot models by language while preserving dense IDs, edges, violations, and call paths", () => {
+  const { collectLanguageStats, filterModelByLanguages, indexModel, buildGraphForView } = globalThis.ClarityGraphModel;
+
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "backend", paths: ["crates/api/**"], forbid_imports: ["storage"] },
+          { name: "storage", paths: ["crates/db/**"] },
+          { name: "frontend", paths: ["ui/src/**"] },
+        ],
+      }),
+    );
+    writeFile(root, "crates/db/Cargo.toml", '[package]\nname = "db"\nversion = "0.1.0"\n');
+    writeFile(root, "crates/db/src/store.rs", "pub fn save_item(id: u32) -> u32 { id }\n");
+    writeFile(root, "crates/api/Cargo.toml", '[package]\nname = "api"\nversion = "0.1.0"\n');
+    writeFile(
+      root,
+      "crates/api/src/handler.rs",
+      "use crate::service::handle_req;\npub fn route(id: u32) -> u32 { handle_req(id) }\n",
+    );
+    writeFile(
+      root,
+      "crates/api/src/service.rs",
+      "pub fn handle_req(id: u32) -> u32 { id + 1 }\n",
+    );
+    writeFile(root, "ui/src/api.ts", "export function fetchItems() { return [1, 2]; }\n");
+    writeFile(
+      root,
+      "ui/src/App.tsx",
+      'import { fetchItems } from "./api";\nexport function App() { return fetchItems(); }\n',
+    );
+
+    const cfg = loadBoundaries(root);
+    const full = buildVisualizationModel(cfg, { scanAll: true });
+
+    // Language stats report Rust (3 files) and TypeScript (2 files)
+    const stats = collectLanguageStats(full);
+    assert.deepEqual(
+      stats.map((s) => ({ lang: s.lang, label: s.label, files: s.files })),
+      [
+        { lang: "rust", label: "Rust", files: 3 },
+        { lang: "typescript", label: "TypeScript", files: 2 },
+      ],
+    );
+
+    // Empty or all-selected filter returns original model reference unchanged
+    assert.equal(filterModelByLanguages(full, new Set()), full);
+    assert.equal(filterModelByLanguages(full, new Set(["rust", "typescript"])), full);
+
+    // Filter to TypeScript only: drops backend/storage, densely remaps file & symbol IDs, keeps App -> fetchItems call edge
+    const tsOnly = filterModelByLanguages(full, new Set(["typescript"]));
+    assert.equal(tsOnly.meta.components_count, 1);
+    assert.equal(tsOnly.components[0].name, "frontend");
+    assert.equal(tsOnly.meta.files_count, 2);
+    assert.deepEqual(
+      tsOnly.files.map((f) => f.id),
+      [0, 1],
+    );
+    assert.equal(tsOnly.files.every((f) => f.lang === "typescript"), true);
+    assert.equal(tsOnly.file_edges.length, 1);
+    assert.equal(tsOnly.call_edges.length, 1);
+
+    // Filtered model projects cleanly through indexModel + buildGraphForView across all levels
+    const tsIdx = indexModel(tsOnly);
+    const compGraph = buildGraphForView(tsOnly, tsIdx, { level: "component", compName: "frontend" });
+    assert.equal(compGraph.nodes.length, 2);
+    assert.equal(compGraph.edges.length, 1);
+    const appFile = tsOnly.files.find((f) => f.name === "App.tsx");
+    const symGraph = buildGraphForView(tsOnly, tsIdx, { level: "file", fileId: appFile.id });
+    assert.equal(symGraph.nodes.some((n) => n.label === "App"), true);
+    assert.equal(symGraph.nodes.some((n) => n.label === "fetchItems"), true);
+
+    // Filter to Rust only: keeps backend & storage, excludes frontend
+    const rustOnly = filterModelByLanguages(full, new Set(["rust"]));
+    assert.deepEqual(
+      rustOnly.components.map((c) => c.name),
+      ["backend", "storage"],
+    );
+    assert.equal(rustOnly.meta.files_count, 3);
+    assert.equal(rustOnly.files.every((f) => f.lang === "rust"), true);
+  });
+});
+
+test("detects deep parent-climbing imports (>= 2 levels up) across Rust, TypeScript, and Python while sparing 1-level relative imports and Rust #[cfg(test)]", () => {
+  withTempDir((root) => {
+    writeFile(
+      root,
+      ".clarity/boundaries.json",
+      JSON.stringify({
+        schema: 1,
+        components: [
+          { name: "core", paths: ["crates/app/src/core/**", "web/src/shared/**", "py/pkg/shared/**"] },
+          { name: "feature", paths: ["crates/app/src/feat/**", "web/src/features/**", "py/pkg/features/**"] },
+        ],
+      }),
+    );
+
+    // Rust: 2-level `super::super::` in prod flagged; 1-level `super::` and `#[cfg(test)] super::super::` spared
+    writeFile(root, "crates/app/src/core/shared.rs", "pub fn shared_fn() -> u32 { 1 }\n");
+    writeFile(
+      root,
+      "crates/app/src/feat/sub/deep.rs",
+      [
+        "use super::super::core::shared::shared_fn;",
+        "use super::sibling_ok;",
+        "pub fn run_deep() -> u32 { shared_fn() + sibling_ok() }",
+      ].join("\n") + "\n",
+    );
+    writeFile(
+      root,
+      "crates/app/src/feat/sub/clean.rs",
+      [
+        "use super::sibling_ok;",
+        "pub fn run_clean() -> u32 { sibling_ok() }",
+        "#[cfg(test)]",
+        "mod tests {",
+        "  use super::super::core::shared::shared_fn;",
+        "  #[test] fn ok() { assert_eq!(shared_fn(), 1); }",
+        "}",
+      ].join("\n") + "\n",
+    );
+
+    // TypeScript: `../../` flagged (and crosses_component=true); `../` spared
+    writeFile(root, "web/src/shared/util.ts", "export function fmt(x: string) { return x; }\n");
+    writeFile(
+      root,
+      "web/src/features/billing/deep.ts",
+      'import { fmt } from "../../shared/util";\nimport { local } from "../local";\nexport const out = fmt(local);\n',
+    );
+    writeFile(root, "web/src/features/billing/clean.ts", 'import { local } from "../local";\nexport const ok = local;\n');
+
+    // Python: 3-dot `...` (2 levels up) flagged; 2-dot `..` (1 level up) spared
+    writeFile(root, "py/pkg/shared/helpers.py", "def norm(s): return s.strip()\n");
+    writeFile(
+      root,
+      "py/pkg/features/auth/deep.py",
+      "from ...shared.helpers import norm\nfrom ..common import flag\n",
+    );
+    writeFile(root, "py/pkg/features/auth/clean.py", "from ..common import flag\n");
+
+    const cfg = loadBoundaries(root);
+    const res = runCheck(cfg, { scanAll: true, includeGraph: true });
+    const deep = res.code_graph.leads.modularity.deep_relative_imports;
+    const byFile = new Map(deep.map((d) => [d.file, d]));
+
+    // Rust deep.rs flagged with levels_up=2; clean.rs spared (both 1-level super:: and #[cfg(test)] super::super::)
+    const rsDeep = byFile.get("crates/app/src/feat/sub/deep.rs");
+    assert.ok(rsDeep);
+    assert.equal(rsDeep.max_levels_up, 2);
+    assert.equal(rsDeep.count, 1);
+    assert.equal(rsDeep.imports[0].specifier, "super::super::core::shared::shared_fn");
+    assert.equal(byFile.has("crates/app/src/feat/sub/clean.rs"), false);
+
+    // TypeScript deep.ts flagged with crosses_component=true; clean.ts spared
+    const tsDeep = byFile.get("web/src/features/billing/deep.ts");
+    assert.ok(tsDeep);
+    assert.equal(tsDeep.max_levels_up, 2);
+    assert.equal(tsDeep.crosses_component, true);
+    assert.equal(byFile.has("web/src/features/billing/clean.ts"), false);
+
+    // Python deep.py flagged with levels_up=2 and crosses_component=true; clean.py spared
+    const pyDeep = byFile.get("py/pkg/features/auth/deep.py");
+    assert.ok(pyDeep);
+    assert.equal(pyDeep.max_levels_up, 2);
+    assert.equal(pyDeep.crosses_component, true);
+    assert.equal(byFile.has("py/pkg/features/auth/clean.py"), false);
+  });
+});

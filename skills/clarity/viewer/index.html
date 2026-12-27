@@ -37,6 +37,23 @@
         </button>
       </div>
 
+      <div class="tool-cluster popover-wrap" id="lang-wrap">
+        <button class="btn" id="btn-lang" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" title="Filter graph by programming language">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.2 3.2H13.8L9.4 8.4V12.5L6.6 13.8V8.4L2.2 3.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <span class="btn-label" id="lang-btn-label">Languages</span>
+          <span class="pill-count" id="count-lang">All</span>
+        </button>
+        <div class="popover-menu" id="lang-menu" role="region" aria-label="Filter by language">
+          <div class="popover-head">
+            <span class="popover-title">Filter by Language</span>
+            <button class="btn-link" id="btn-clear-langs" type="button">All</button>
+          </div>
+          <div class="overlay-list" id="lang-list"></div>
+        </div>
+      </div>
+
       <div class="tool-cluster popover-wrap" id="health-wrap">
         <button class="btn" id="btn-health" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="health-menu" title="Highlight P0 violations, cycles, fragmentation, or ledger findings">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -147,6 +164,12 @@
             <div class="banner-actions">
               <button class="btn btn-sm" id="btn-onboard-l1" type="button">View Level 1</button>
               <button class="btn btn-sm" id="btn-onboard-dismiss" type="button" aria-label="Dismiss notice">Dismiss</button>
+            </div>
+          </div>
+          <div class="banner banner-info" id="banner-lang" hidden>
+            <span class="banner-text" id="banner-lang-text"></span>
+            <div class="banner-actions">
+              <button class="btn btn-sm" id="btn-lang-banner-clear" type="button">Show all languages</button>
             </div>
           </div>
           <div class="banner banner-warn" id="banner-overlay" hidden>
@@ -310,6 +333,7 @@
           <div><dt>Cycles</dt><dd>Circular dependencies between components or sibling files</dd></div>
           <div><dt>Fragmentation</dt><dd>Directories flagged for over-splitting or micro-file sprawl</dd></div>
           <div><dt>Ledger Findings</dt><dd>Open architectural findings tracked in <code>.clarity/ledger.json</code></dd></div>
+          <div><dt>Languages</dt><dd>Filter components, files, symbols, search, and diagnostics to one or more programming languages (persisted in the URL hash as <code>lang=</code>)</dd></div>
           <div><dt>Flow T→B / L→R</dt><dd>Switch layered layout direction between vertical and horizontal</dd></div>
           <div><dt>Hops (Level 4)</dt><dd>Caller and callee BFS depth around the focused function</dd></div>
         </dl>

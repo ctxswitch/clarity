@@ -35,6 +35,31 @@ const STDLIB_SKIP_TRAITS = new Set([
   "IDisposable", "IEquatable", "Equatable", "Hashable", "Codable", "Sendable",
 ]);
 
+function deepRelativeLevels(specifier, language) {
+  const spec = String(specifier || "").trim();
+  if (!spec) return 0;
+  if (language === "rust") {
+    const m = spec.match(/^(?:super::)+/);
+    return m ? m[0].length / 7 : 0;
+  }
+  if (language === "python") {
+    const m = spec.match(/^\.+/);
+    return m ? Math.max(0, m[0].length - 1) : 0;
+  }
+  if (
+    language === "typescript" ||
+    language === "javascript" ||
+    language === "c" ||
+    language === "cpp" ||
+    language === "ruby" ||
+    language === "zig"
+  ) {
+    const m = spec.match(/^(?:\.\.\/)+/);
+    return m ? m[0].length / 3 : 0;
+  }
+  return 0;
+}
+
 function sha256(text) {
   return crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
@@ -400,10 +425,64 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
   }
 
   const monolithOutliers = [];
+  const deepRelativeImports = [];
   for (let fid = 0; fid < filePaths.length; fid += 1) {
     const rel = filePaths[fid];
     if (!scopedSet.has(rel)) continue;
     const node = files[rel];
+
+    // 5a. Deep parent-climbing imports (>= 2 levels up: Rust super::super::, TS/C/Ruby/Zig ../../, Python ...)
+    const deepImps = [];
+    let maxLevelsUp = 0;
+    let crossesComponent = false;
+    const seenDeep = new Set();
+    for (const imp of node.imports || []) {
+      const levelsUp = deepRelativeLevels(imp.specifier, node.language);
+      if (levelsUp < 2) continue;
+      const dedupKey = `${imp.line}:${imp.specifier}`;
+      if (seenDeep.has(dedupKey)) continue;
+      seenDeep.add(dedupKey);
+      let targetComp = null;
+      if (imp.resolvedPath) {
+        for (const cand of relativeCandidates(imp.resolvedPath)) {
+          const tfid = fileIndexByPath.get(cand);
+          if (tfid !== undefined) {
+            targetComp = files[filePaths[tfid]]?.component || null;
+            break;
+          }
+          const owner = cfg.ownerFor(cand);
+          if (owner) {
+            targetComp = owner.name;
+            break;
+          }
+        }
+      }
+      const crosses = Boolean(targetComp && targetComp !== (node.component || "unowned"));
+      if (crosses) crossesComponent = true;
+      if (levelsUp > maxLevelsUp) maxLevelsUp = levelsUp;
+      deepImps.push({
+        line: imp.line || 0,
+        specifier: imp.specifier,
+        levels_up: levelsUp,
+        ...(imp.resolvedPath ? { resolved_path: imp.resolvedPath } : {}),
+        crosses_component: crosses,
+      });
+    }
+    if (deepImps.length > 0) {
+      deepImps.sort((a, b) => a.line - b.line || a.specifier.localeCompare(b.specifier));
+      deepRelativeImports.push({
+        signal_key: `deep_rel:${rel}`,
+        file: rel,
+        language: node.language,
+        component: node.component || "unowned",
+        count: deepImps.length,
+        max_levels_up: maxLevelsUp,
+        crosses_component: crossesComponent,
+        imports: deepImps,
+        files: [rel],
+      });
+    }
+
     const base = baselines[node.language];
     if (!base) continue;
     const loc = node.non_test_loc || 0;
@@ -427,6 +506,13 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     });
   }
   monolithOutliers.sort((a, b) => b.non_test_loc - a.non_test_loc || b.outbound_imports - a.outbound_imports || a.file.localeCompare(b.file));
+  deepRelativeImports.sort(
+    (a, b) =>
+      Number(b.crosses_component) - Number(a.crosses_component) ||
+      b.max_levels_up - a.max_levels_up ||
+      b.count - a.count ||
+      a.file.localeCompare(b.file),
+  );
 
   const leads = {
     duplication: {
@@ -439,6 +525,7 @@ export function projectCodeGraph(graph, scopedFiles, cfg, { includeAnnotated = f
     },
     modularity: {
       monolith_outliers: filterAnnotated(monolithOutliers),
+      deep_relative_imports: filterAnnotated(deepRelativeImports),
     },
   };
 

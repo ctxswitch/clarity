@@ -181,7 +181,7 @@ function cmdCheck(argv, { forceGraph = false } = {}) {
         `Code graph (v${cg.schema}): ${cg.summary.symbols} symbols, ${cg.summary.call_edges} call edges${annNote} | ` +
           `duplication: ${d.similar_functions.length} similar-fn, ${d.redeclared_helpers.length} redecl-fn | ` +
           `simplicity: ${s.single_caller_wrappers.length} single-wrapper, ${s.single_impl_traits.length} single-trait | ` +
-          `modularity: ${m.monolith_outliers.length} monolith`,
+          `modularity: ${m.monolith_outliers.length} monolith, ${m.deep_relative_imports.length} deep-rel`,
       );
     }
   }

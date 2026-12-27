@@ -28,4 +28,5 @@ Return:
 3. Brief interaction guide:
    - **Click** any component, file, or function to highlight incoming/outgoing edges and inspect ownership, violations, source preview, and links in the right panel.
    - **Double-click** to drill down: **Components → Files (with external boundary pills) → File Symbols → Multi-hop Call Path Trace** (`1`/`2`/`3` hop depth toggle).
+   - Use the **Languages** menu in the top bar to filter multi-language repos down to one or more languages (persisted in the URL hash as `lang=`).
    - Press **`/`** or **`⌘K`** to jump to any component, file, or function; click **Refresh** in the top bar after editing code to re-scan live.

@@ -224,10 +224,13 @@
     const visibleFiles = showAllCompFiles ? compFiles : compFiles.slice(0, 14);
     const hiddenCount = Math.max(0, compFiles.length - visibleFiles.length);
 
+    const formatLang = window.ClarityGraphModel?.formatLanguageLabel || ((l) => l);
+    const compLangs = [...new Set(compFiles.map((f) => f.lang).filter(Boolean))].sort();
+
     return `
       <div class="insp-header">
         <div class="insp-header-top">
-          <div class="insp-kind">Component</div>
+          <div class="insp-kind">Component${compLangs.length ? ` · ${esc(compLangs.map(formatLang).join(", "))}` : ""}</div>
           ${closeBtnHtml()}
         </div>
         <h2 class="insp-title">${esc(comp.name)}</h2>
@@ -306,10 +309,12 @@
     const frag = model.fragmentation_dirs[file.dir];
     const isCurrentFile = view.level === "file" && view.fileId === file.id;
 
+    const formatLang = window.ClarityGraphModel?.formatLanguageLabel || ((l) => l);
+
     return `
       <div class="insp-header">
         <div class="insp-header-top">
-          <div class="insp-kind">File · ${esc(file.component)}</div>
+          <div class="insp-kind">File · ${esc(file.component)}${file.lang ? ` · ${esc(formatLang(file.lang))}` : ""}</div>
           ${closeBtnHtml()}
         </div>
         <h2 class="insp-title">${esc(file.name)}</h2>

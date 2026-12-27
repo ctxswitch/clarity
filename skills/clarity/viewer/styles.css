@@ -198,7 +198,8 @@ input:focus-visible {
   padding: 2px 5px;
   border-radius: 4px;
 }
-.btn-link:hover { background: var(--accent-soft); }
+.btn-link:hover:not(:disabled) { background: var(--accent-soft); }
+.btn-link:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .pill-count {
   font-family: var(--font-mono);
@@ -248,7 +249,7 @@ input:focus-visible {
   border-bottom: 1px solid var(--border-subtle);
 }
 .popover-title { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.overlay-list { display: flex; flex-direction: column; gap: 4px; }
+.overlay-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
 .overlay-row {
   display: flex;
   align-items: center;

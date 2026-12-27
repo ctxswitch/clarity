@@ -23,6 +23,16 @@ import {
   stripStringsAndCommentsC,
 } from "./symbols_lang.mjs";
 
+function sliceFnBodyLines(lines, startIdx, endIdx) {
+  if (endIdx > startIdx) return lines.slice(startIdx + 1, endIdx + 1);
+  const raw = lines[startIdx] || "";
+  const brace = raw.indexOf("{");
+  if (brace >= 0) return [raw.slice(brace + 1)];
+  const arrow = raw.indexOf("=>");
+  if (arrow >= 0) return [raw.slice(arrow + 2)];
+  return [];
+}
+
 function extractRustSymbols(lines) {
   const mask = rustTestLineMask(lines);
   const symbols = [];
@@ -66,7 +76,7 @@ function extractRustSymbols(lines) {
         endLine: endIdx + 1,
         vis,
         sig,
-        rawCalls: extractCallsFromBody(lines.slice(i + 1, endIdx + 1), "rust"),
+        rawCalls: extractCallsFromBody(sliceFnBodyLines(lines, i, endIdx), "rust"),
       });
     } else if (braceDepth === 0) {
       const typeMatch = raw.match(/^\s*(pub(?:\([^)]*\))?\s+)?(struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]*)/);
@@ -109,7 +119,7 @@ function extractTsSymbols(lines) {
         endLine: endIdx + 1,
         vis: fnDecl[1] ? "pub" : "priv",
         sig: raw.trim().replace(/\s*\{\s*$/, "").slice(0, 140),
-        rawCalls: extractCallsFromBody(lines.slice(i + 1, endIdx + 1), "typescript"),
+        rawCalls: extractCallsFromBody(sliceFnBodyLines(lines, i, endIdx), "typescript"),
       });
       continue;
     }
@@ -128,7 +138,7 @@ function extractTsSymbols(lines) {
         endLine: endIdx + 1,
         vis: constFn[1] ? "pub" : "priv",
         sig: raw.trim().replace(/\s*\{\s*$/, "").slice(0, 140),
-        rawCalls: extractCallsFromBody(lines.slice(i + 1, endIdx + 1), "typescript"),
+        rawCalls: extractCallsFromBody(sliceFnBodyLines(lines, i, endIdx), "typescript"),
       });
       continue;
     }
@@ -168,7 +178,7 @@ function extractGoSymbols(lines) {
         endLine: endIdx + 1,
         vis: /^[A-Z]/.test(name) ? "pub" : "priv",
         sig: raw.trim().replace(/\s*\{\s*$/, "").slice(0, 140),
-        rawCalls: extractCallsFromBody(lines.slice(i + 1, endIdx + 1), "go"),
+        rawCalls: extractCallsFromBody(sliceFnBodyLines(lines, i, endIdx), "go"),
       });
       continue;
     }

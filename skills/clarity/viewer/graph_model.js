@@ -4,6 +4,220 @@
  */
 
 (function initGraphModel(root) {
+  const LANGUAGE_LABELS = {
+    rust: "Rust",
+    typescript: "TypeScript",
+    javascript: "JavaScript",
+    go: "Go",
+    python: "Python",
+    java: "Java",
+    kotlin: "Kotlin",
+    csharp: "C#",
+    c: "C",
+    cpp: "C++",
+    ruby: "Ruby",
+    php: "PHP",
+    swift: "Swift",
+    zig: "Zig",
+  };
+
+  function formatLanguageLabel(lang) {
+    const key = String(lang || "").toLowerCase();
+    return LANGUAGE_LABELS[key] || (key ? key.charAt(0).toUpperCase() + key.slice(1) : "Unknown");
+  }
+
+  function collectLanguageStats(m) {
+    if (!m || !Array.isArray(m.files)) return [];
+    const byLang = new Map();
+    for (const f of m.files) {
+      const lang = String(f.lang || "").toLowerCase();
+      if (!lang) continue;
+      let entry = byLang.get(lang);
+      if (!entry) {
+        entry = { lang, label: formatLanguageLabel(lang), files: 0, loc: 0, components: new Set() };
+        byLang.set(lang, entry);
+      }
+      entry.files += 1;
+      entry.loc += f.loc || 0;
+      if (f.component) entry.components.add(f.component);
+    }
+    return [...byLang.values()]
+      .map((e) => ({ lang: e.lang, label: e.label, files: e.files, loc: e.loc, components: e.components.size }))
+      .sort((a, b) => b.files - a.files || b.loc - a.loc || a.lang.localeCompare(b.lang));
+  }
+
+  function stripLineSuffix(ref) {
+    const s = String(ref || "");
+    const idx = s.lastIndexOf(":");
+    if (idx > 0 && /^\d+(?:-\d+)?$/.test(s.slice(idx + 1))) return s.slice(0, idx);
+    return s;
+  }
+
+  function filterModelByLanguages(rawModel, selectedLangs) {
+    if (!rawModel || !Array.isArray(rawModel.files)) return rawModel;
+    const allLangs = new Set(rawModel.files.map((f) => String(f.lang || "").toLowerCase()).filter(Boolean));
+    const sel = new Set(
+      [...(selectedLangs || [])].map((l) => String(l || "").toLowerCase()).filter((l) => allLangs.has(l)),
+    );
+    if (sel.size === 0 || sel.size >= allLangs.size) return rawModel;
+
+    const oldToNewFileId = new Map();
+    const files = [];
+    const keptFilePaths = new Set();
+    const keptDirs = new Set();
+    const keptFilesByComp = new Map();
+
+    for (const f of rawModel.files) {
+      if (!sel.has(String(f.lang || "").toLowerCase())) continue;
+      const newId = files.length;
+      oldToNewFileId.set(f.id, newId);
+      const clone = { ...f, id: newId };
+      files.push(clone);
+      keptFilePaths.add(f.path);
+      keptDirs.add(f.dir);
+      const cList = keptFilesByComp.get(f.component) || [];
+      cList.push(clone);
+      keptFilesByComp.set(f.component, cList);
+    }
+
+    // Track which component pairs originally had resolved file_edges so manifest-only edges can be distinguished
+    const origCrossCompPairs = new Set();
+    for (const e of rawModel.file_edges || []) {
+      const sf = rawModel.files[e.from];
+      const tf = rawModel.files[e.to];
+      if (sf && tf && sf.component !== tf.component) {
+        origCrossCompPairs.add(`${sf.component}=>${tf.component}`);
+      }
+    }
+
+    const fileEdges = [];
+    const filteredCrossCompCounts = new Map();
+    const filteredForbiddenCompPairs = new Set();
+    for (const e of rawModel.file_edges || []) {
+      const nf = oldToNewFileId.get(e.from);
+      const nt = oldToNewFileId.get(e.to);
+      if (nf === undefined || nt === undefined) continue;
+      fileEdges.push({ ...e, from: nf, to: nt });
+      const fromComp = files[nf].component;
+      const toComp = files[nt].component;
+      if (fromComp !== toComp) {
+        const key = `${fromComp}=>${toComp}`;
+        filteredCrossCompCounts.set(key, (filteredCrossCompCounts.get(key) || 0) + (e.count || 1));
+        if (e.forbidden) filteredForbiddenCompPairs.add(key);
+      }
+    }
+
+    const fragmentationDirs = {};
+    for (const [dir, sig] of Object.entries(rawModel.fragmentation_dirs || {})) {
+      if (keptDirs.has(dir)) fragmentationDirs[dir] = sig;
+    }
+
+    const components = [];
+    const keptCompNames = new Set();
+    let violationsCount = 0;
+    const openFindingIds = new Set();
+
+    for (const c of rawModel.components || []) {
+      const cFiles = keptFilesByComp.get(c.name);
+      if (!cFiles || cFiles.length === 0) continue;
+      keptCompNames.add(c.name);
+      const loc = cFiles.reduce((sum, f) => sum + (f.loc || 0), 0);
+      const violations = (c.violations || []).filter((v) => keptFilePaths.has(v.file));
+      violationsCount += violations.length;
+      const openFindings = (c.open_findings || []).filter((of) => {
+        const refs = Array.isArray(of.files) ? of.files : [];
+        if (refs.length === 0) return true;
+        return refs.some((r) => keptFilePaths.has(stripLineSuffix(r)));
+      });
+      for (const of of openFindings) openFindingIds.add(of.id);
+      const fragDirs = (c.fragmentation_dirs || []).filter((d) => keptDirs.has(d.dir));
+      components.push({
+        ...c,
+        files: cFiles.length,
+        loc,
+        violations,
+        open_findings: openFindings,
+        fragmentation_dirs: fragDirs,
+      });
+    }
+
+    const prelimCompEdges = [];
+    const keptCompEdgeKeys = new Set();
+    for (const e of rawModel.component_edges || []) {
+      if (!keptCompNames.has(e.from) || !keptCompNames.has(e.to)) continue;
+      const key = `${e.from}=>${e.to}`;
+      if (origCrossCompPairs.has(key)) {
+        const cnt = filteredCrossCompCounts.get(key) || 0;
+        if (cnt === 0) continue;
+        keptCompEdgeKeys.add(key);
+        prelimCompEdges.push({
+          ...e,
+          count: cnt,
+          forbidden: filteredForbiddenCompPairs.has(key),
+          in_cycle: false,
+        });
+      } else {
+        keptCompEdgeKeys.add(key);
+        prelimCompEdges.push({ ...e, in_cycle: false });
+      }
+    }
+
+    const componentCycles = (rawModel.component_cycles || []).filter((cyc) => {
+      if (!Array.isArray(cyc) || cyc.length < 3) return false;
+      for (let i = 0; i < cyc.length - 1; i += 1) {
+        if (!keptCompEdgeKeys.has(`${cyc[i]}=>${cyc[i + 1]}`)) return false;
+      }
+      return true;
+    });
+    const cycleEdgeSet = new Set();
+    for (const cyc of componentCycles) {
+      for (let i = 0; i < cyc.length - 1; i += 1) cycleEdgeSet.add(`${cyc[i]}=>${cyc[i + 1]}`);
+    }
+    const componentEdges = prelimCompEdges.map((e) => ({
+      ...e,
+      in_cycle: cycleEdgeSet.has(`${e.from}=>${e.to}`),
+    }));
+
+    const oldToNewSymId = new Map();
+    const symbols = [];
+    for (const t of rawModel.symbols || []) {
+      const nf = oldToNewFileId.get(t[1]);
+      if (nf === undefined) continue;
+      const newSymId = symbols.length;
+      oldToNewSymId.set(t[0], newSymId);
+      symbols.push([newSymId, nf, t[2], t[3], t[4], t[5], t[6], t[7], t[8]]);
+    }
+
+    const callEdges = [];
+    for (const [u, v] of rawModel.call_edges || []) {
+      const nu = oldToNewSymId.get(u);
+      const nv = oldToNewSymId.get(v);
+      if (nu !== undefined && nv !== undefined) callEdges.push([nu, nv]);
+    }
+
+    return {
+      meta: {
+        ...rawModel.meta,
+        components_count: components.length,
+        files_count: files.length,
+        symbols_count: symbols.length,
+        call_edges_count: callEdges.length,
+        violations_count: violationsCount,
+        cycles_count: componentCycles.length,
+        fragmentation_count: Object.keys(fragmentationDirs).length,
+        open_findings_count: openFindingIds.size,
+      },
+      components,
+      component_edges: componentEdges,
+      component_cycles: componentCycles,
+      files,
+      file_edges: fileEdges,
+      fragmentation_dirs: fragmentationDirs,
+      symbols,
+      call_edges: callEdges,
+    };
+  }
+
   function indexModel(m) {
     const compByName = new Map(m.components.map((c) => [c.name, c]));
     const fileIdByPath = new Map(m.files.map((f) => [f.path, f.id]));
@@ -393,6 +607,9 @@
   }
 
   const api = {
+    formatLanguageLabel,
+    collectLanguageStats,
+    filterModelByLanguages,
     indexModel,
     buildGraphForView,
     buildComponentsGraph,
