@@ -66,7 +66,7 @@ Run:
 
 ```bash
 <skill-dir>/scripts/clarity doctor --json
-<skill-dir>/scripts/clarity check --all --graph --json
+<skill-dir>/scripts/clarity check --all --graph --save-graph --json
 ```
 
 **Coverage & rule-consistency gate:**

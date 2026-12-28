@@ -25,7 +25,7 @@ Identify what changed since boundaries were last updated:
 - **Verification commands:** suggest adding any new stack's verify commands from `discover.suggested_verify_commands` if missing.
 - **Preserve confirmed intent:** Never drop or weaken existing confirmed `rules`, `forbid_imports`, or active `waivers` without explicit user approval.
 
-If every package and module is already accounted for with zero boundary drift, report `Boundaries are already in sync with the repository.` and stop.
+If every package and module is already accounted for with zero boundary drift, still refresh the incremental graph cache in Step 4 (`--save-graph`, which also auto-migrates legacy annotations into `.clarity/annotations.json` and updates `.clarity/.gitignore`), then report `Boundaries are already in sync with the repository.` and stop.
 
 ## Step 3: Confirm changes with the user
 
@@ -39,7 +39,7 @@ Apply the confirmed changes to `.clarity/boundaries.json`, then verify:
 
 ```bash
 <skill-dir>/scripts/clarity doctor --json
-<skill-dir>/scripts/clarity check --all --graph --json
+<skill-dir>/scripts/clarity check --all --graph --save-graph --json
 ```
 
 Confirm zero `dead_component_glob`, zero `unknown_rule_component`, and zero unexpected `unowned_files`, and summarize the updated components and baseline check counts.
